@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skydive-pro"
+version = "1.0.0"
+description = "Local-first, safety-verified voice & vision desktop assistant for Windows and macOS combining Freefall speed/UX with Founder Labs verification rigor."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Skydive Pro Contributors" }]
+classifiers = [
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS :: MacOS X",
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+]
+dependencies = [
+    "PySide6>=6.7,<7",
+    "google-genai>=1.0",
+    "pydantic>=2.7,<3",
+    "Pillow>=10.3",
+    "keyring>=25.0",
+    "httpx>=0.27",
+    "pywin32>=306; sys_platform == 'win32'",
+    "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=10.0; sys_platform == 'darwin'",
+    "pyobjc-framework-ScreenCaptureKit>=10.0; sys_platform == 'darwin'",
+]
+
+[project.optional-dependencies]
+voice = [
+    "sounddevice>=0.4.6",
+    "numpy>=1.26",
+]
+live = [
+    "websockets>=13.0",
+]
+dev = [
+    "pytest>=8.0",
+]
+packaging = [
+    "pyinstaller>=6.6",
+]
+
+[project.scripts]
+skydive-pro = "skydive_pro.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["src"]

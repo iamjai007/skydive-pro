@@ -1,0 +1,13 @@
+# Ignore local virtual environments, caches, secrets, and user run artifacts
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+runs/
+.env
+*.local.json
+*.log
