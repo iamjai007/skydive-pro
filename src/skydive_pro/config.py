@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 APP_NAME = "Skydive Pro"
 SERVICE_NAME = "skydive-pro"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
 
 # Safety loop hard caps (Founder Labs rule #21)
@@ -83,10 +83,12 @@ PROVIDER_CATALOG: dict[str, dict[str, Any]] = {
         "key_env": "GEMINI_API_KEY",
         "default_model": DEFAULT_GEMINI_MODEL,
         "suggested_models": [
-            "gemini-2.5-flash",
-            "gemini-2.5-pro",
-            "gemini-2.5-flash-lite",
-            "gemini-2.0-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.6-flash",
+            "gemini-3.7-flash",
+            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
         ],
         "supports_vision": True,
         "supports_stt": True,
@@ -224,7 +226,7 @@ class AppSettings(BaseModel):
     pointer_takeover_px: int = Field(default=28, ge=10, le=200)
     assistive_pointer_mode: bool = False
     live_model: str = DEFAULT_LIVE_MODEL
-    verifier_model: str = ""  # Optional fast model for visual verification (e.g. gemini-2.5-flash-lite)
+    verifier_model: str = ""  # Optional fast model for visual verification (e.g. gemini-3.5-flash-lite)
     palette_hotkey: str = "Ctrl+Alt+K"
     use_uia_tree: bool = True
     watch_interval_ms: int = Field(default=900, ge=300, le=5000)

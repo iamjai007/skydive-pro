@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 from ..app_notes import AppNotesStore
 from ..artifacts import ArtifactStore
 from ..capture import CaptureService, image_change_ratio
-from ..config import AppSettings, save_settings
+from ..config import DEFAULT_GEMINI_MODEL, AppSettings, save_settings
 from ..controller import PendingApproval, PendingConsent, RunController
 from ..credentials import CredentialStore
 from ..live import LiveSessionManager
@@ -1105,7 +1105,7 @@ class MainWindow(QMainWindow):
             else:
                 prov = build_provider(self._settings, self._credentials, override_provider="gemini")
                 txt = prov.transcribe_audio(
-                    model=self._settings.model if self._settings.provider == "gemini" else "gemini-2.5-flash",
+                    model=self._settings.model if self._settings.provider == "gemini" else DEFAULT_GEMINI_MODEL,
                     wav_bytes=wav_bytes,
                     language=self._settings.stt_language,
                 )

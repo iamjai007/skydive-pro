@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..app_notes import AppNotesStore
-from ..config import PROVIDER_CATALOG, AppSettings, save_settings
+from ..config import DEFAULT_GEMINI_MODEL, PROVIDER_CATALOG, AppSettings, save_settings
 from ..credentials import CredentialStore
 from ..providers import build_provider
 from ..voice import PushToTalkRecorder, get_cached_input_devices, list_input_devices
@@ -88,10 +88,10 @@ class SettingsTab(QWidget):
         fbr = QHBoxLayout()
         b_gem_free = QPushButton("Gemini Free Key ($0)")
         b_gem_free.setProperty("role", "primary")
-        b_gem_free.clicked.connect(lambda: self._quick_setup_provider("gemini", "gemini-2.5-flash", "https://aistudio.google.com/apikey"))
+        b_gem_free.clicked.connect(lambda: self._quick_setup_provider("gemini", DEFAULT_GEMINI_MODEL, "https://aistudio.google.com/apikey"))
         fbr.addWidget(b_gem_free)
         b_gem_pro = QPushButton("Claim AI Pro Credits")
-        b_gem_pro.clicked.connect(lambda: self._quick_setup_provider("gemini", "gemini-2.5-flash", "https://aistudio.google.com"))
+        b_gem_pro.clicked.connect(lambda: self._quick_setup_provider("gemini", DEFAULT_GEMINI_MODEL, "https://aistudio.google.com"))
         fbr.addWidget(b_gem_pro)
         b_or_free = QPushButton("OpenRouter Free (No Card)")
         b_or_free.clicked.connect(lambda: self._quick_setup_provider("openrouter", "openrouter/free", "https://openrouter.ai/keys"))
@@ -179,7 +179,7 @@ class SettingsTab(QWidget):
         row_fast = QHBoxLayout()
         row_fast.addWidget(QLabel("Fast Verifier Model (optional):"))
         self._verifier_input = QLineEdit(self._settings.verifier_model)
-        self._verifier_input.setPlaceholderText("e.g. gemini-2.5-flash-lite (leave blank to use main model)")
+        self._verifier_input.setPlaceholderText(f"e.g. {DEFAULT_GEMINI_MODEL} (leave blank to use main model)")
         row_fast.addWidget(self._verifier_input, 1)
         l1.addLayout(row_fast)
         root.addWidget(c1)
