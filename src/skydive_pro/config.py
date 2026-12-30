@@ -191,8 +191,9 @@ class AppSettings(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    provider: str = "gemini"
-    model: str = DEFAULT_GEMINI_MODEL
+    provider: str = "demo"
+    model: str = "demo-scripted-v1"
+    auto_select_saved_provider: bool = True
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
     default_mode: str = "dry-run"
     allow_drive_mode: bool = False

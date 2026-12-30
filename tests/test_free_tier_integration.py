@@ -49,3 +49,40 @@ def test_ollama_list_models_refuses_non_loopback():
     prov = OpenAICompatibleProvider("ollama", lambda _p: "", "https://remote.example.com/v1", require_loopback=True)
     models = prov.list_models()
     assert models == PROVIDER_CATALOG["ollama"]["suggested_models"]
+
+
+def test_default_is_zero_key_and_saving_key_auto_switches(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from skydive_pro.app_notes import AppNotesStore
+    from skydive_pro.config import AppSettings
+    from skydive_pro.credentials import CredentialStore
+    from skydive_pro.ui.settings_tab import SettingsTab
+
+    s = AppSettings()
+    assert s.provider == "demo"
+    assert s.model == "demo-scripted-v1"
+    assert s.auto_select_saved_provider is True
+
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
+    monkeypatch.setattr(QMessageBox, "information", lambda *_a, **_kw: QMessageBox.StandardButton.Ok)
+    monkeypatch.setattr("skydive_pro.ui.settings_tab.save_settings", lambda _st: tmp_path / "settings.json")
+
+    creds = CredentialStore()
+    monkeypatch.setattr(creds, "set_key", lambda prov, key, memory_only=False: (True, "Saved in memory"))
+    monkeypatch.setattr(creds, "delete_key", lambda _prov: None)
+
+    tab = SettingsTab(settings=s, credentials=creds, notes=AppNotesStore(path=tmp_path / "n.json"))
+    # User chooses OpenRouter and saves a key -> automatically becomes active with openrouter/free!
+    idx = tab._provider_combo.findData("openrouter")
+    tab._provider_combo.setCurrentIndex(idx)
+    tab._key_input.setText("sk-or-testdummy1234567890")
+    tab._save_key()
+    assert s.provider == "openrouter"
+    assert s.model == "openrouter/free"
+
+    # Deleting active cloud provider's key cleanly falls back to free Demo
+    tab._delete_key()
+    assert s.provider == "demo"
+    assert s.model == "demo-scripted-v1"

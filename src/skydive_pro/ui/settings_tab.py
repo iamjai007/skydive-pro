@@ -109,6 +109,13 @@ class SettingsTab(QWidget):
         h1 = QLabel("AI MODEL & PRIVATE KEY STORAGE")
         h1.setProperty("role", "section")
         l1.addWidget(h1)
+        sub1 = QLabel(
+            "Starts free out of the box (no key required). Paste any API key below and click Save Key to automatically "
+            "switch to it — or pick any desired provider & model manually below."
+        )
+        sub1.setProperty("role", "muted")
+        sub1.setWordWrap(True)
+        l1.addWidget(sub1)
 
         row_p = QHBoxLayout()
         row_p.addWidget(QLabel("Provider:"))
@@ -387,14 +394,29 @@ class SettingsTab(QWidget):
             return
         ok, msg = self._credentials.set_key(pid, raw, memory_only=self._mem_only.isChecked())
         self._key_input.clear()
+        switched_note = ""
+        if ok and self._settings.auto_select_saved_provider:
+            chosen_model = self._model_combo.currentText().strip() or PROVIDER_CATALOG.get(pid, {}).get("default_model", "")
+            self._settings.provider = pid
+            self._settings.model = chosen_model
+            save_settings(self._settings)
+            switched_note = f"\nActive model automatically switched to {pid} · {chosen_model}."
         self._on_provider_changed()
         if self._on_changed:
             self._on_changed()
-        QMessageBox.information(self, "Key Saved", msg if ok else f"Failed: {msg}")
+        QMessageBox.information(self, "Key Saved", (msg + switched_note) if ok else f"Failed: {msg}")
 
     def _delete_key(self) -> None:
         pid = self._provider_combo.currentData()
         self._credentials.delete_key(pid)
+        # If the deleted key belonged to the active cloud provider, fall back cleanly to free Demo
+        if pid == self._settings.provider and pid not in ("demo", "ollama"):
+            self._settings.provider = "demo"
+            self._settings.model = "demo-scripted-v1"
+            save_settings(self._settings)
+            didx = self._provider_combo.findData("demo")
+            if didx >= 0:
+                self._provider_combo.setCurrentIndex(didx)
         self._on_provider_changed()
         if self._on_changed:
             self._on_changed()

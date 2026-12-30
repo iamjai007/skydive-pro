@@ -585,10 +585,18 @@ class MainWindow(QMainWindow):
             self._answer_approval("cancelled")
 
     def _sync_status_badges(self) -> None:
-        shown_model = "demo-scripted-v1" if self._settings.provider == "demo" else self._settings.model
-        key_src = self._credentials.key_source(self._settings.provider)
-        suffix = " (no key)" if self._settings.provider not in ("demo", "ollama") and key_src == "missing" else ""
-        self._provider_badge.setText(f"{self._settings.provider.upper()} · {shown_model}{suffix}")
+        if self._settings.provider == "demo":
+            self._provider_badge.setText("FREE DEMO · Ready")
+            self._provider_badge.setProperty("badge", "ready")
+        elif self._settings.provider == "ollama":
+            self._provider_badge.setText(f"LOCAL · {self._settings.model}")
+            self._provider_badge.setProperty("badge", "info")
+        else:
+            key_src = self._credentials.key_source(self._settings.provider)
+            suffix = " (add key)" if key_src == "missing" else ""
+            self._provider_badge.setText(f"{self._settings.provider.upper()} · {self._settings.model}{suffix}")
+            self._provider_badge.setProperty("badge", "warn" if key_src == "missing" else "info")
+        self._provider_badge.style().polish(self._provider_badge)
         self._mode_badge.setText(self._mode.value.upper())
         badge_map = {
             ExecutionMode.DRY_RUN: "ready",

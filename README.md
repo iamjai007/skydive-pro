@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/Windows-10%2F11%20verified-0078D4.svg" alt="Windows 10/11 verified" />
   <img src="https://img.shields.io/badge/macOS-adapter%20untested-64748B.svg" alt="macOS untested" />
-  <img src="https://img.shields.io/badge/tests-67%20passed-22C55E.svg" alt="67 tests passed" />
+  <img src="https://img.shields.io/badge/tests-68%20passed-22C55E.svg" alt="68 tests passed" />
 </p>
 
 ---
@@ -270,7 +270,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\launch.ps1 gui --open-prac
 # Run offline latency & safety gate benchmarks
 .\.venv\Scripts\python.exe -m skydive_pro bench --iterations 60
 
-# Run full offline test suite (67 tests)
+# Run full offline test suite (68 tests)
 .\.venv\Scripts\python.exe -m pytest -v
 
 # Optional standalone unsigned Windows .exe build (PyInstaller)
