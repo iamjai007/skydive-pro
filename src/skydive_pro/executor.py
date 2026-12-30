@@ -53,7 +53,7 @@ class StepExecutor:
         if cancel_check and cancel_check():
             return ExecutionResult(ok=False, message="Cancelled before dispatch", dispatch_ms=_ms())
 
-        # Non-acting states
+        # Non-acting / direct target launch states
         if proposal.action in (ActionType.DONE, ActionType.ASK_USER):
             return ExecutionResult(ok=True, message=proposal.reason, dispatch_ms=_ms())
         if proposal.action == ActionType.WAIT:
@@ -68,6 +68,7 @@ class StepExecutor:
         # Compute target screen coordinates accounting for crop, DPI, and monitor origin
         elem = self._resolve_element(proposal, frame.elements)
         target_pos: tuple[int, int] | None = None
+        target_pos2: tuple[int, int] | None = None
         client_xy: tuple[int, int] | None = None
         if proposal.x is not None and proposal.y is not None:
             client_xy = crop_relative_to_client_px(
@@ -75,7 +76,11 @@ class StepExecutor:
             )
             # Smart Element Snap: if element_id #N is verified and click is within 18px of its border,
             # snap safely to its exact center to eliminate minor vision rounding misses.
-            if elem is not None and not elem.is_password and proposal.action == ActionType.CLICK:
+            if (
+                elem is not None
+                and not elem.is_password
+                and proposal.action in (ActionType.CLICK, ActionType.DOUBLE_CLICK, ActionType.RIGHT_CLICK)
+            ):
                 cx_raw, cy_raw = client_xy
                 pad = 18
                 inside_expanded = (
@@ -98,6 +103,14 @@ class StepExecutor:
                     frame.geometry,
                     logical_image_size=frame.raw_image.size,
                 )
+        if proposal.x2 is not None and proposal.y2 is not None:
+            target_pos2 = crop_relative_to_screen_px(
+                proposal.x2,
+                proposal.y2,
+                frame.crop,
+                frame.geometry,
+                logical_image_size=frame.raw_image.size,
+            )
 
         # Dry-run: preview only, NEVER posts input
         if mode == ExecutionMode.DRY_RUN:
@@ -150,15 +163,32 @@ class StepExecutor:
         if cancel_check and cancel_check():
             return ExecutionResult(ok=False, message="Cancelled immediately prior to dispatch", dispatch_ms=_ms())
 
+        # Handle open_target after single-use token validation
+        if proposal.action == ActionType.OPEN_TARGET:
+            ok, msg = self._adapter.open_target(proposal.open_uri or "")
+            return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms())
+
         # Background mode: dispatch directly inside target window without moving physical cursor
         if mode == ExecutionMode.BACKGROUND:
             if proposal.action == ActionType.CLICK:
                 assert client_xy is not None
                 ok, msg = self._adapter.click_background(live_geom.hwnd, client_xy[0], client_xy[1], elem)
                 return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos)
+            if proposal.action == ActionType.DOUBLE_CLICK:
+                assert client_xy is not None
+                self._adapter.click_background(live_geom.hwnd, client_xy[0], client_xy[1], elem)
+                ok, msg = self._adapter.click_background(live_geom.hwnd, client_xy[0], client_xy[1], elem)
+                return ExecutionResult(ok=ok, message=f"Double-click: {msg}", dispatch_ms=_ms(), target_screen_pos=target_pos)
+            if proposal.action == ActionType.RIGHT_CLICK:
+                return ExecutionResult(ok=False, message="Right-click requires Drive mode", dispatch_ms=_ms(), target_screen_pos=target_pos)
+            if proposal.action == ActionType.DRAG:
+                return ExecutionResult(ok=False, message="Drag requires Drive mode", dispatch_ms=_ms(), target_screen_pos=target_pos)
             if proposal.action == ActionType.TYPE_TEXT:
                 assert proposal.text is not None
                 ok, msg = self._adapter.type_background(live_geom.hwnd, proposal.text, elem)
+                return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos)
+            if proposal.action == ActionType.PRESS_KEY:
+                ok, msg = self._adapter.press_hotkey(proposal.key_chord or "")
                 return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos)
             if proposal.action == ActionType.SCROLL:
                 cx = client_xy[0] if client_xy else live_geom.client_width // 2
@@ -191,6 +221,21 @@ class StepExecutor:
         if proposal.action == ActionType.CLICK:
             assert target_pos is not None
             ok, msg = self._adapter.click_screen(target_pos[0], target_pos[1])
+            return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos)
+        if proposal.action == ActionType.DOUBLE_CLICK:
+            assert target_pos is not None
+            ok, msg = self._adapter.click_screen(target_pos[0], target_pos[1], button="left", double=True)
+            return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos)
+        if proposal.action == ActionType.RIGHT_CLICK:
+            assert target_pos is not None
+            ok, msg = self._adapter.click_screen(target_pos[0], target_pos[1], button="right", double=False)
+            return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos)
+        if proposal.action == ActionType.DRAG:
+            assert target_pos is not None and target_pos2 is not None
+            ok, msg = self._adapter.drag_screen(target_pos[0], target_pos[1], target_pos2[0], target_pos2[1])
+            return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos2)
+        if proposal.action == ActionType.PRESS_KEY:
+            ok, msg = self._adapter.press_hotkey(proposal.key_chord or "")
             return ExecutionResult(ok=ok, message=msg, dispatch_ms=_ms(), target_screen_pos=target_pos)
         if proposal.action == ActionType.TYPE_TEXT:
             assert proposal.text is not None

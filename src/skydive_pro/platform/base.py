@@ -50,6 +50,10 @@ class DesktopAdapter(ABC):
     def click_screen(self, x: int, y: int, button: str = "left", double: bool = False) -> tuple[bool, str]:
         """Send a real pointer click at native screen coordinates (Drive mode)."""
 
+    def drag_screen(self, x1: int, y1: int, x2: int, y2: int) -> tuple[bool, str]:
+        """Drag left mouse button smoothly between two native screen coordinates (Drive mode)."""
+        return False, "Drag not supported by this adapter"
+
     @abstractmethod
     def type_text_foreground(self, text: str) -> tuple[bool, str]:
         """Send Unicode keyboard text to the foreground focused field (Drive mode)."""

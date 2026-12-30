@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QCheckBox,
     QComboBox,
     QFrame,
     QHBoxLayout,
@@ -409,12 +410,20 @@ class MainWindow(QMainWindow):
         self._approval_detail = QLabel("")
         self._approval_detail.setWordWrap(True)
         al.addWidget(self._approval_detail)
+        self._high_risk_ack = QCheckBox("I understand this action is sensitive or irreversible — allow this single step")
+        self._high_risk_ack.setVisible(False)
+        self._high_risk_ack.setStyleSheet("color: #FCA5A5; font-weight: 600;")
+        self._high_risk_ack.toggled.connect(lambda checked: self._approve_btn.setEnabled(checked or not self._high_risk_ack.isVisible()))
+        al.addWidget(self._high_risk_ack)
         ab = QHBoxLayout()
-        ok_b = QPushButton("Approve Once")
+        ok_b = QPushButton("Approve Once (Alt+A)")
         ok_b.setProperty("role", "approve")
+        ok_b.setShortcut("Alt+A")
         ok_b.clicked.connect(lambda: self._answer_approval("approved"))
+        self._approve_btn = ok_b
         ab.addWidget(ok_b)
-        rej_b = QPushButton("Reject")
+        rej_b = QPushButton("Reject (Alt+R)")
+        rej_b.setShortcut("Alt+R")
         rej_b.clicked.connect(lambda: self._answer_approval("rejected"))
         ab.addWidget(rej_b)
         can_b = QPushButton("Cancel Run")
@@ -746,8 +755,13 @@ class MainWindow(QMainWindow):
         self._controller.resolve_consent(allowed)
 
     def _answer_approval(self, decision: str) -> None:
+        if decision == "approved" and self._high_risk_ack.isVisible() and not self._high_risk_ack.isChecked():
+            return
         self._approval_timer.stop()
         self._pending_approval_expires_at = None
+        self._high_risk_ack.setChecked(False)
+        self._high_risk_ack.setVisible(False)
+        self._approve_btn.setEnabled(True)
         self._approval_card.setVisible(False)
         self._canvas.set_click_marker(None, None)
         self._controller.resolve_approval(decision)
@@ -800,8 +814,18 @@ class MainWindow(QMainWindow):
             self._pending_approval_expires_at = pa.token.expires_at
             exp_s = max(0, int(pa.token.expires_at - time.time()))
             is_drive = self._mode == ExecutionMode.DRIVE
-            self._approval_risk_badge.setText("MEDIUM RISK · DRIVE FOCUS" if is_drive else "LOW RISK · BACKGROUND")
-            self._approval_risk_badge.setProperty("badge", "error" if is_drive else "warn")
+            if pa.requires_explicit_ack:
+                self._approval_risk_badge.setText(f"HIGH RISK · {pa.policy_category.upper()}")
+                self._approval_risk_badge.setProperty("badge", "error")
+                self._high_risk_ack.setChecked(False)
+                self._high_risk_ack.setVisible(True)
+                self._approve_btn.setEnabled(False)
+            else:
+                self._approval_risk_badge.setText("MEDIUM RISK · DRIVE FOCUS" if is_drive else "LOW RISK · BACKGROUND")
+                self._approval_risk_badge.setProperty("badge", "error" if is_drive else "warn")
+                self._high_risk_ack.setChecked(False)
+                self._high_risk_ack.setVisible(False)
+                self._approve_btn.setEnabled(True)
             self._approval_risk_badge.style().polish(self._approval_risk_badge)
             self._approval_countdown_lbl.setText(f"{exp_s}s left")
             text_note = (

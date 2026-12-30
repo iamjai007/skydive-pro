@@ -221,6 +221,17 @@ class SettingsTab(QWidget):
         self._allow_drive.setChecked(self._settings.allow_drive_mode)
         l3.addWidget(self._allow_drive)
 
+        sp_row = QHBoxLayout()
+        sp_row.addWidget(QLabel("Safety Profile:"))
+        self._safety_combo = QComboBox()
+        self._safety_combo.addItem("Strict (Default — hard-blocks deletion, sending, payment, credentials & shell)", "strict")
+        self._safety_combo.addItem("Power User (Confirm All — allows sensitive actions with explicit high-risk checkbox)", "power_user")
+        sp_idx = self._safety_combo.findData(self._settings.safety_profile)
+        if sp_idx >= 0:
+            self._safety_combo.setCurrentIndex(sp_idx)
+        sp_row.addWidget(self._safety_combo, 1)
+        l3.addLayout(sp_row)
+
         self._require_consent = QCheckBox("Show outgoing image, task, and destination consent preview before cloud requests")
         self._require_consent.setChecked(self._settings.require_outgoing_consent)
         l3.addWidget(self._require_consent)
@@ -409,6 +420,7 @@ class SettingsTab(QWidget):
         self._settings.palette_hotkey = self._pal_hk.text().strip() or "Ctrl+Alt+K"
         self._settings.global_hotkeys_enabled = self._global_hk_chk.isChecked()
         self._settings.allow_drive_mode = self._allow_drive.isChecked()
+        self._settings.safety_profile = self._safety_combo.currentData() or "strict"
         self._settings.require_outgoing_consent = self._require_consent.isChecked()
         self._settings.save_images_opt_in = self._save_imgs.isChecked()
         self._settings.hide_password_managers = self._hide_pms.isChecked()

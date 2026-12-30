@@ -44,7 +44,7 @@ def test_rejects_multiple_actions_list():
     assert exc.value.category == "schema"
 
 
-@pytest.mark.parametrize("bad_action", ["run_shell", "powershell", "delete_file", "double_click"])
+@pytest.mark.parametrize("bad_action", ["run_shell", "powershell", "delete_file", "exec_command"])
 def test_rejects_disallowed_actions(bad_action):
     with pytest.raises(ProviderCallError):
         parse_strict_action_json(

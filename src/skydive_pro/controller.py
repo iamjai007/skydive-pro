@@ -58,6 +58,8 @@ class PendingApproval:
     task: str
     event: threading.Event
     decision: str = "cancelled"  # "approved" | "rejected" | "cancelled"
+    policy_category: str = "ordinary"
+    requires_explicit_ack: bool = False
 
 
 @dataclass
@@ -299,8 +301,9 @@ class RunController:
             if self._is_cancelled(my_gen):
                 return
 
-            # Validate window policy
-            wpol = self.policy.evaluate_window(frame.geometry)
+            # Validate window policy (Power User profile allows shell windows with high-risk confirmation!)
+            power_user = self.settings.safety_profile == "power_user"
+            wpol = self.policy.evaluate_window(frame.geometry, power_user_confirm=power_user)
             if wpol.decision == RiskDecision.BLOCK:
                 self._emit("error", wpol.reason)
                 self._emit("companion", (CompanionState.ERROR, wpol.reason))
@@ -363,7 +366,7 @@ class RunController:
                     self._emit("companion", (CompanionState.DONE if ok_open else CompanionState.ERROR, msg_open))
                     return
                 if icmd is not None and icmd.kind == "hotkey" and icmd.chord:
-                    hk_pol = self.policy.evaluate_hotkey(icmd.chord)
+                    hk_pol = self.policy.evaluate_hotkey(icmd.chord, power_user_confirm=power_user)
                     if hk_pol.decision == RiskDecision.BLOCK:
                         run.stop_reason = hk_pol.reason
                         run.steps.append(
@@ -533,6 +536,7 @@ class RunController:
                     mode=mode,
                     elements=frame.elements,
                     allow_drive_mode=self.settings.allow_drive_mode,
+                    power_user_confirm=power_user,
                 )
                 if pol.decision == RiskDecision.BLOCK:
                     step = StepRecord(
@@ -612,6 +616,8 @@ class RunController:
                         proposal=proposal,
                         token=token,
                         policy_reason=pol.reason,
+                        policy_category=pol.category,
+                        requires_explicit_ack=pol.requires_explicit_ack,
                         destination_disclosure=run.destination_disclosure,
                         task=run.task,
                         event=threading.Event(),

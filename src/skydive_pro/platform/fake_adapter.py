@@ -240,6 +240,13 @@ class FakeDesktopAdapter(DesktopAdapter):
         self._field_focused = False
         return True, f"Clicked fixture at ({cx}, {cy})"
 
+    def drag_screen(self, x1: int, y1: int, x2: int, y2: int) -> tuple[bool, str]:
+        if not self._permission_input_ok:
+            return False, "Input permission denied (simulated)"
+        self._events.append({"kind": "drag_screen", "x1": x1, "y1": y1, "x2": x2, "y2": y2})
+        self._cursor = (x2, y2)
+        return True, f"Dragged fixture ({x1},{y1}) -> ({x2},{y2})"
+
     def type_text_foreground(self, text: str) -> tuple[bool, str]:
         if not self._permission_input_ok:
             return False, "Input permission denied (simulated)"

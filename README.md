@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/Windows-10%2F11%20verified-0078D4.svg" alt="Windows 10/11 verified" />
   <img src="https://img.shields.io/badge/macOS-adapter%20untested-64748B.svg" alt="macOS untested" />
-  <img src="https://img.shields.io/badge/tests-61%20passed-22C55E.svg" alt="61 tests passed" />
+  <img src="https://img.shields.io/badge/tests-64%20passed-22C55E.svg" alt="64 tests passed" />
 </p>
 
 ---
@@ -76,7 +76,8 @@ Skydive Pro combines the speed and voice-first UX of open-source desktop agents 
 | **Accessibility / Grounding** | Built-in Windows `.NET UIAutomationClient` (`#N` elements + password-box detection + deterministic `ValuePattern` readback, zero extra packages) |
 | **Input Engine** | Win32 `PostMessage` (`Background` mode) & `SendInput` (`Drive` mode, `0,0` px error measured at 125% DPI) |
 | **Credential Storage** | Windows Credential Manager (`WinVaultKeyring`) / macOS Keychain via `keyring`, with memory-only fallback |
-| **Data Validation** | Pydantic v2 strict `ActionProposal` schema (`extra="forbid"`) — allows only `click`, `type_text`, `scroll`, `wait`, `done`, `ask_user` |
+| **Data Validation** | Pydantic v2 strict `ActionProposal` schema (`extra="forbid"`) — `click`, `double_click`, `right_click`, `drag`, `type_text`, `press_key`, `scroll`, `open_target`, `wait`, `done`, `ask_user` |
+| **Safety Profiles** | **`Strict`** *(default: hard-blocks sensitive actions)* or **`Power User (Confirm All)`** *(unlocks deletion, sending, payment, credentials, shell apps & shortcuts with mandatory explicit high-risk checkbox per step)* |
 | **Default Loop Safety Caps** | Max **10 steps** per run (configurable 1–25), max **2 unchanged frames**, max **2 minutes** duration (configurable 15–600s), **45s** approval token expiry |
 | **Allowed Input Bounds** | `x, y` in `[0, 1]`, `type_text` max **500 chars**, `scroll delta` in `[-10, +10]`, `wait` 100–5000 ms |
 | **Voice Input (Optional)** | 16 kHz mono PCM Push-to-Talk (`sounddevice`), live RMS silence meter (detects silent Bluetooth earbuds), Cloud Gemini STT or loopback-only local Whisper STT |
@@ -133,13 +134,11 @@ To perform a specific action *inside* a webpage (for example, searching on YouTu
 
 ### 3. Current Browser Limitations (Good to Know)
 - **Single-window lock per run:** A run is cryptographically bound to **one** target window handle (`hwnd`). So if you ask *"open chrome AND search X"* in a single prompt, the instant matcher handles `open chrome` immediately (and finishes). Run the in-page task as the next step after selecting the Chrome window in **Target Window**.
-- **Single-step `click`/`type_text`/`scroll` grammar:** The AI planner emits **one** action per turn from `{click, type_text, scroll, wait, done, ask_user}`. To submit a search box, it clicks the on-page Search button/icon (not a standalone Enter key inside the planner schema — or you can say `press enter` as an instant command).
-- **No passwords, checkouts, sending, or deleting:** By design, Skydive Pro **blocks and hands back to you** whenever a browser step involves:
-  - Logging in, passwords, OTP/2FA codes, or password-manager vaults
-  - Payments, credit cards, checkout, billing, UPI, or subscriptions
-  - Sending emails, DMs, chat replies, or publishing posts
-  - Deleting emails, files, or accounts
-  - Browser extension popups, permission prompts, security warnings, or CAPTCHAs
+- **Single-step rich desktop grammar:** The AI planner emits one validated action per turn from `{click, double_click, right_click, drag, type_text, press_key, scroll, open_target, wait, done, ask_user}` — so it can click search bars, type verbatim text, press `enter`, double-click items, right-click context menus, drag sliders, and open allowlisted sites/apps.
+- **Sensitive actions (Safety Profile):**
+  - In **`Strict`** *(default)*: passwords/2FA, payments/checkouts, sending emails/messages, deletions (such as deleting a GitHub repo), shell/terminal apps, and destructive hotkeys are hard-blocked.
+  - In **`Power User (Confirm All)`** *(Settings → Safety Profile)*: those categories become **available with mandatory explicit confirmation** — every sensitive step shows a red **`HIGH RISK`** badge and keeps **Approve Once** disabled until you manually check *"I understand this action is sensitive or irreversible"*.
+  - OS integrity boundaries (**elevated / UAC** windows), password-manager capture blackout, typed-text scrubbing, prompt-injection isolation, and **`Esc` twice** stop remain active in every profile.
 - **Hardware-accelerated / DRM video tabs:** Some protected tabs (e.g., DRM streaming) return black frames under `PrintWindow`; Skydive Pro intentionally rejects black captures instead of falling back to a full-desktop screenshot.
 
 ---
@@ -271,7 +270,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\launch.ps1 gui --open-prac
 # Run offline latency & safety gate benchmarks
 .\.venv\Scripts\python.exe -m skydive_pro bench --iterations 60
 
-# Run full offline test suite (61 tests)
+# Run full offline test suite (64 tests)
 .\.venv\Scripts\python.exe -m pytest -v
 
 # Optional standalone unsigned Windows .exe build (PyInstaller)
@@ -293,6 +292,7 @@ On **macOS 14+** *(adapter skeleton in `darwin_adapter.py` — **untested** on W
 | **`Esc` twice (`<1s`)** | Global Emergency Stop — cancels pending work, releases held inputs, discards late replies |
 | **`Ctrl+Shift+Space`** | Hold to Talk (global Push-to-Talk; avoids IDE `Ctrl+Space` autocomplete conflicts) |
 | **`Ctrl+Alt+K`** | Toggle floating **Quick Ask** command palette |
+| **`Alt+A`** / **`Alt+R`** | Approve Once / Reject when the Approval Card is visible |
 
 *(Hotkeys are customizable and can be toggled off under **Settings → Enable global hotkeys**.)*
 

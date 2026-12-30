@@ -106,40 +106,55 @@ _BLOCKED_HOTKEYS: frozenset[str] = frozenset(
 class SafetyPolicy:
     """Evaluates proposals, hotkeys, and target windows against local safety rules."""
 
-    def evaluate_window(self, geometry: WindowGeometry) -> PolicyCheckResult:
+    def evaluate_window(self, geometry: WindowGeometry, power_user_confirm: bool = False) -> PolicyCheckResult:
+        # Windows UIPI strictly prevents standard-user input into elevated/UAC windows.
         if geometry.is_elevated:
             return PolicyCheckResult(
                 decision=RiskDecision.BLOCK,
                 category="elevated_target",
-                reason="Target window is elevated or UAC-protected. Never requesting elevation.",
+                reason="Target window is elevated or UAC-protected (OS integrity boundary). Never requesting elevation.",
                 requires_manual_handoff=True,
             )
         if geometry.is_password_manager:
             return PolicyCheckResult(
                 decision=RiskDecision.BLOCK,
                 category="password_manager",
-                reason="Password manager / OS credential windows are strictly blocked.",
+                reason="Password manager / OS credential windows are protected from capture and automation.",
                 requires_manual_handoff=True,
             )
         if geometry.process_name.lower() in _BLOCKED_PROCESSES:
+            if power_user_confirm:
+                return PolicyCheckResult(
+                    decision=RiskDecision.REQUIRE_APPROVAL,
+                    category="shell_access",
+                    reason=f"Power User: shell/admin app '{geometry.process_name}' requires explicit high-risk confirmation per step.",
+                    requires_explicit_ack=True,
+                )
             return PolicyCheckResult(
                 decision=RiskDecision.BLOCK,
                 category="shell_access",
-                reason=f"Process '{geometry.process_name}' is a shell/admin tool and is blocked.",
+                reason=f"Process '{geometry.process_name}' is a shell/admin tool (switch Safety Profile to Power User to allow with confirmation).",
                 requires_manual_handoff=True,
             )
         return PolicyCheckResult(decision=RiskDecision.ALLOW, category="ordinary", reason="Ordinary window allowed")
 
-    def evaluate_hotkey(self, chord: str) -> PolicyCheckResult:
+    def evaluate_hotkey(self, chord: str, power_user_confirm: bool = False) -> PolicyCheckResult:
         norm = "+".join(sorted(p.strip().lower().replace("control", "ctrl") for p in chord.split("+") if p.strip()))
         raw_norm = "+".join(p.strip().lower().replace("control", "ctrl") for p in chord.split("+") if p.strip())
         if raw_norm in _BLOCKED_HOTKEYS or norm in {
             "+".join(sorted(b.split("+"))) for b in _BLOCKED_HOTKEYS
         }:
+            if power_user_confirm:
+                return PolicyCheckResult(
+                    decision=RiskDecision.REQUIRE_APPROVAL,
+                    category="destructive_shortcut",
+                    reason=f"Power User: shortcut '{chord}' can close, quit, or escalate — explicit confirmation required.",
+                    requires_explicit_ack=True,
+                )
             return PolicyCheckResult(
                 decision=RiskDecision.BLOCK,
                 category="destructive_shortcut",
-                reason=f"Shortcut '{chord}' can close, quit, or escalate — perform manually.",
+                reason=f"Shortcut '{chord}' can close, quit, or escalate (enable Power User profile to allow with confirmation).",
                 requires_manual_handoff=True,
             )
         return PolicyCheckResult(
@@ -155,11 +170,13 @@ class SafetyPolicy:
         mode: ExecutionMode,
         elements: list[UIElementInfo] | None = None,
         allow_drive_mode: bool = False,
+        power_user_confirm: bool = False,
     ) -> PolicyCheckResult:
         # 1. Window safety check first
-        win_check = self.evaluate_window(geometry)
+        win_check = self.evaluate_window(geometry, power_user_confirm=power_user_confirm)
         if win_check.decision == RiskDecision.BLOCK:
             return win_check
+        win_needs_ack = win_check.requires_explicit_ack
 
         # 2. Non-acting terminal states
         if proposal.action in (ActionType.DONE, ActionType.ASK_USER, ActionType.WAIT):
@@ -186,39 +203,69 @@ class SafetyPolicy:
         if proposal.element_id and elements:
             for elem in elements:
                 if elem.element_id == proposal.element_id and elem.is_password:
+                    if power_user_confirm:
+                        return PolicyCheckResult(
+                            decision=RiskDecision.REQUIRE_APPROVAL,
+                            category="credentials",
+                            reason="Power User: referenced field is a password input — explicit confirmation required (value is never logged).",
+                            requires_explicit_ack=True,
+                        )
                     return PolicyCheckResult(
                         decision=RiskDecision.BLOCK,
                         category="credentials",
-                        reason="Referenced element is a password field — handle manually.",
+                        reason="Referenced element is a password field — handle manually (or enable Power User confirmation).",
                         requires_manual_handoff=True,
                     )
 
-        # 6. Scan target, reason, and expected_change (NOT raw typed value blindly except shell commands)
+        # 6. Check press_key chords against destructive shortcut list
+        if proposal.action == ActionType.PRESS_KEY and proposal.key_chord:
+            hk_res = self.evaluate_hotkey(proposal.key_chord, power_user_confirm=power_user_confirm)
+            if hk_res.decision == RiskDecision.BLOCK:
+                return hk_res
+            if hk_res.requires_explicit_ack:
+                return hk_res
+
+        # 7. Scan target, reason, and expected_change for sensitive categories
         combined_meta = f"{proposal.target} | {proposal.expected_change} | {proposal.reason}"
         for category, pat in _BLOCK_PATTERNS:
             if pat.search(combined_meta):
+                if power_user_confirm:
+                    return PolicyCheckResult(
+                        decision=RiskDecision.REQUIRE_APPROVAL,
+                        category=category,
+                        reason=f"Power User HIGH RISK ({category}): explicit acknowledgment required before executing.",
+                        requires_explicit_ack=True,
+                    )
                 return PolicyCheckResult(
                     decision=RiskDecision.BLOCK,
                     category=category,
-                    reason=f"Blocked sensitive category '{category}'. Complete this step manually.",
+                    reason=f"Blocked sensitive category '{category}' in Strict profile (switch to Power User profile to allow with explicit confirmation).",
                     requires_manual_handoff=True,
                 )
 
         # Guard against typing shell-destructive commands
         if proposal.action == ActionType.TYPE_TEXT and proposal.text:
             if re.search(r"(rm\s+-rf|format\s+[a-z]:|del\s+/f\s+/s|remove-item\s+-recurse|invoke-expression)", proposal.text, re.I):
+                if power_user_confirm:
+                    return PolicyCheckResult(
+                        decision=RiskDecision.REQUIRE_APPROVAL,
+                        category="shell_access",
+                        reason="Power User HIGH RISK: typed text resembles a destructive shell command — explicit acknowledgment required.",
+                        requires_explicit_ack=True,
+                    )
                 return PolicyCheckResult(
                     decision=RiskDecision.BLOCK,
                     category="shell_access",
-                    reason="Typed text resembles a destructive shell command — blocked.",
+                    reason="Typed text resembles a destructive shell command — blocked in Strict profile.",
                     requires_manual_handoff=True,
                 )
 
-        # 7. Every acting step requires single-use action-bound approval!
+        # 8. Every acting step requires single-use action-bound approval!
         return PolicyCheckResult(
             decision=RiskDecision.REQUIRE_APPROVAL,
-            category="ordinary",
-            reason="Requires single-use approval bound to this window, frame, and action",
+            category=win_check.category if win_needs_ack else "ordinary",
+            reason=win_check.reason if win_needs_ack else "Requires single-use approval bound to this window, frame, and action",
+            requires_explicit_ack=win_needs_ack,
         )
 
 

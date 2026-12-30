@@ -183,6 +183,8 @@ class AppSettings(BaseModel):
     ollama_base_url: str = "http://127.0.0.1:11434/v1"
     default_mode: str = "dry-run"
     allow_drive_mode: bool = False
+    safety_profile: str = "strict"  # "strict" (hard-blocks sensitive) | "power_user" (explicit high-risk confirm)
+    auto_follow_opened_windows: bool = True
     save_images_opt_in: bool = False
     hide_password_managers: bool = True
     retention_days: int = Field(default=DEFAULT_RETENTION_DAYS, ge=1, le=90)

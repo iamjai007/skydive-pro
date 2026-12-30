@@ -82,9 +82,18 @@ def sanitize_typed_text(text: str, target: str = "") -> str:
 
 def sanitize_action_summary(proposal: ActionProposal) -> str:
     """Produce a safe, human-readable, disk-safe description of an action."""
-    if proposal.action == ActionType.CLICK:
+    if proposal.action in (ActionType.CLICK, ActionType.DOUBLE_CLICK, ActionType.RIGHT_CLICK):
         elem = f" #{proposal.element_id}" if proposal.element_id else ""
-        return f"click{elem} at ({proposal.x:.3f}, {proposal.y:.3f}) on {redact_secrets(proposal.target)}"
+        return f"{proposal.action.value}{elem} at ({proposal.x:.3f}, {proposal.y:.3f}) on {redact_secrets(proposal.target)}"
+    if proposal.action == ActionType.DRAG:
+        return (
+            f"drag ({proposal.x:.3f}, {proposal.y:.3f}) -> ({proposal.x2:.3f}, {proposal.y2:.3f}) "
+            f"on {redact_secrets(proposal.target)}"
+        )
+    if proposal.action == ActionType.PRESS_KEY:
+        return f"press_key '{redact_secrets(proposal.key_chord or '')}' on {redact_secrets(proposal.target)}"
+    if proposal.action == ActionType.OPEN_TARGET:
+        return f"open_target '{redact_secrets(proposal.open_uri or '')}'"
     if proposal.action == ActionType.TYPE_TEXT:
         assert proposal.text is not None
         elem = f" #{proposal.element_id}" if proposal.element_id else ""

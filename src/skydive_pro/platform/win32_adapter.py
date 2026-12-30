@@ -641,6 +641,37 @@ class Win32DesktopAdapter(DesktopAdapter):
             time.sleep(0.05)
             self._agent_acting.clear()
 
+    def drag_screen(self, x1: int, y1: int, x2: int, y2: int) -> tuple[bool, str]:
+        self._agent_acting.set()
+        try:
+            ax1, ay1 = self._screen_to_abs(x1, y1)
+            move_in = _INPUT(type=INPUT_MOUSE)
+            move_in.union.mi = _MOUSEINPUT(dx=ax1, dy=ay1, dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
+            dn = _INPUT(type=INPUT_MOUSE)
+            dn.union.mi = _MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTDOWN)
+            ok, msg = self._send_inputs([move_in, dn])
+            if not ok:
+                return False, msg
+            steps = 8
+            for i in range(1, steps + 1):
+                ix = int(round(x1 + (x2 - x1) * (i / steps)))
+                iy = int(round(y1 + (y2 - y1) * (i / steps)))
+                ax, ay = self._screen_to_abs(ix, iy)
+                step_in = _INPUT(type=INPUT_MOUSE)
+                step_in.union.mi = _MOUSEINPUT(dx=ax, dy=ay, dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
+                self._send_inputs([step_in])
+                time.sleep(0.015)
+            up = _INPUT(type=INPUT_MOUSE)
+            up.union.mi = _MOUSEINPUT(dwFlags=MOUSEEVENTF_LEFTUP)
+            ok, msg = self._send_inputs([up])
+            if not ok:
+                return False, msg
+            return True, f"Dragged ({x1},{y1}) -> ({x2},{y2})"
+        finally:
+            self.release_all_inputs()
+            time.sleep(0.04)
+            self._agent_acting.clear()
+
     def type_text_foreground(self, text: str) -> tuple[bool, str]:
         self._agent_acting.set()
         try:

@@ -47,11 +47,16 @@ class CompanionState(str, Enum):
 
 
 class ActionType(str, Enum):
-    """Allowed single-step actions (Founder Labs rule #14 + Guide annotations)."""
+    """Validated single-step actions (rich desktop grammar + Guide annotations)."""
 
     CLICK = "click"
+    DOUBLE_CLICK = "double_click"
+    RIGHT_CLICK = "right_click"
+    DRAG = "drag"
     TYPE_TEXT = "type_text"
+    PRESS_KEY = "press_key"
     SCROLL = "scroll"
+    OPEN_TARGET = "open_target"
     WAIT = "wait"
     DONE = "done"
     ASK_USER = "ask_user"
@@ -123,7 +128,11 @@ class ActionProposal(BaseModel):
 
     x: float | None = Field(default=None, ge=0.0, le=1.0)
     y: float | None = Field(default=None, ge=0.0, le=1.0)
+    x2: float | None = Field(default=None, ge=0.0, le=1.0)
+    y2: float | None = Field(default=None, ge=0.0, le=1.0)
     text: str | None = Field(default=None, max_length=MAX_TYPED_TEXT_CHARS)
+    key_chord: str | None = Field(default=None, max_length=48)
+    open_uri: str | None = Field(default=None, max_length=200)
     delta: int | None = Field(default=None, ge=MIN_SCROLL_DELTA, le=MAX_SCROLL_DELTA)
     element_id: int | None = Field(default=None, ge=1, le=9999)
     wait_ms: int | None = Field(default=None, ge=100, le=5000)
@@ -138,32 +147,41 @@ class ActionProposal(BaseModel):
     @model_validator(mode="after")
     def _validate_action_fields(self) -> "ActionProposal":
         a = self.action
-        if a == ActionType.CLICK:
+        if a in (ActionType.CLICK, ActionType.DOUBLE_CLICK, ActionType.RIGHT_CLICK):
             if self.x is None or self.y is None:
-                raise ValueError("click action requires normalized x and y in [0, 1]")
-            if self.text is not None or self.delta is not None or self.wait_ms is not None:
-                raise ValueError("click action cannot include text, delta, or wait_ms")
+                raise ValueError(f"{a.value} action requires normalized x and y in [0, 1]")
+            if any(v is not None for v in (self.x2, self.y2, self.text, self.key_chord, self.open_uri, self.delta, self.wait_ms)):
+                raise ValueError(f"{a.value} action cannot include extra input parameters")
+        elif a == ActionType.DRAG:
+            if any(v is None for v in (self.x, self.y, self.x2, self.y2)):
+                raise ValueError("drag action requires normalized x, y, x2, y2 in [0, 1]")
+            if any(v is not None for v in (self.text, self.key_chord, self.open_uri, self.delta, self.wait_ms)):
+                raise ValueError("drag action cannot include text, key_chord, open_uri, delta, or wait_ms")
         elif a == ActionType.TYPE_TEXT:
             if self.text is None or len(self.text) == 0:
                 raise ValueError("type_text action requires non-empty bounded text")
-            if self.x is not None or self.y is not None or self.delta is not None or self.wait_ms is not None:
-                raise ValueError("type_text action cannot include x, y, delta, or wait_ms")
+            if any(v is not None for v in (self.x, self.y, self.x2, self.y2, self.key_chord, self.open_uri, self.delta, self.wait_ms)):
+                raise ValueError("type_text action cannot include extra input parameters")
+        elif a == ActionType.PRESS_KEY:
+            if not self.key_chord or not self.key_chord.strip():
+                raise ValueError("press_key action requires a non-empty key_chord")
+            if any(v is not None for v in (self.x, self.y, self.x2, self.y2, self.text, self.open_uri, self.delta, self.wait_ms)):
+                raise ValueError("press_key action cannot include extra input parameters")
+        elif a == ActionType.OPEN_TARGET:
+            if not self.open_uri or not self.open_uri.strip():
+                raise ValueError("open_target action requires a non-empty open_uri")
+            if any(v is not None for v in (self.x, self.y, self.x2, self.y2, self.text, self.key_chord, self.delta, self.wait_ms)):
+                raise ValueError("open_target action cannot include extra input parameters")
         elif a == ActionType.SCROLL:
             if self.delta is None or self.delta == 0:
                 raise ValueError("scroll action requires a non-zero signed delta")
-            if self.text is not None or self.wait_ms is not None:
-                raise ValueError("scroll action cannot include text or wait_ms")
+            if any(v is not None for v in (self.x2, self.y2, self.text, self.key_chord, self.open_uri, self.wait_ms)):
+                raise ValueError("scroll action cannot include extra input parameters")
         elif a == ActionType.WAIT:
-            if self.x is not None or self.y is not None or self.text is not None or self.delta is not None:
-                raise ValueError("wait action cannot include x, y, text, or delta")
+            if any(v is not None for v in (self.x, self.y, self.x2, self.y2, self.text, self.key_chord, self.open_uri, self.delta)):
+                raise ValueError("wait action cannot include input parameters")
         elif a in (ActionType.DONE, ActionType.ASK_USER):
-            if (
-                self.x is not None
-                or self.y is not None
-                or self.text is not None
-                or self.delta is not None
-                or self.wait_ms is not None
-            ):
+            if any(v is not None for v in (self.x, self.y, self.x2, self.y2, self.text, self.key_chord, self.open_uri, self.delta, self.wait_ms)):
                 raise ValueError(f"{a.value} action cannot include input parameters")
         return self
 
@@ -205,6 +223,7 @@ class PolicyCheckResult(BaseModel):
     category: str = "ordinary"
     reason: str
     requires_manual_handoff: bool = False
+    requires_explicit_ack: bool = False
 
 
 class UIElementInfo(BaseModel):
