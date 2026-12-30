@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import webbrowser
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -68,6 +69,37 @@ class SettingsTab(QWidget):
         root = QVBoxLayout(content)
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(14)
+
+        # --- Card 0: One-Click Free AI Setup (Zero Extra Cost!) ---
+        c0 = QFrame()
+        c0.setProperty("card", True)
+        l0 = QVBoxLayout(c0)
+        l0.setSpacing(8)
+        h0 = QLabel("QUICK FREE AI SETUP (ZERO COST — NO CREDIT CARD OPTIONS)")
+        h0.setProperty("role", "section")
+        l0.addWidget(h0)
+        d0 = QLabel(
+            "Choose any free option below. Keys are stored only in Windows Credential Manager (never in chat or files)."
+        )
+        d0.setProperty("role", "muted")
+        d0.setWordWrap(True)
+        l0.addWidget(d0)
+        fbr = QHBoxLayout()
+        b_gem_free = QPushButton("Gemini Free Key ($0)")
+        b_gem_free.setProperty("role", "primary")
+        b_gem_free.clicked.connect(lambda: self._quick_setup_provider("gemini", "gemini-2.5-flash", "https://aistudio.google.com/apikey"))
+        fbr.addWidget(b_gem_free)
+        b_gem_pro = QPushButton("Claim AI Pro Credits")
+        b_gem_pro.clicked.connect(lambda: self._quick_setup_provider("gemini", "gemini-2.5-flash", "https://aistudio.google.com"))
+        fbr.addWidget(b_gem_pro)
+        b_or_free = QPushButton("OpenRouter Free (No Card)")
+        b_or_free.clicked.connect(lambda: self._quick_setup_provider("openrouter", "openrouter/free", "https://openrouter.ai/keys"))
+        fbr.addWidget(b_or_free)
+        b_ollama = QPushButton("Use Local Ollama (Unlimited)")
+        b_ollama.clicked.connect(lambda: self._quick_setup_provider("ollama", "qwen2.5vl:3b", ""))
+        fbr.addWidget(b_ollama)
+        l0.addLayout(fbr)
+        root.addWidget(c0)
 
         # --- Card 1: AI Model & Masked API Key ---
         c1 = QFrame()
@@ -317,7 +349,35 @@ class SettingsTab(QWidget):
         if pid == self._settings.provider and self._settings.model:
             self._model_combo.setCurrentText(self._settings.model)
         src = self._credentials.key_source(pid)
-        self._key_status.setText(f"Key status for '{pid}': {src} · Disclosure: {meta.get('disclosure', '')}")
+        note = meta.get("free_tier_note", "")
+        self._key_status.setText(
+            f"Key status for '{pid}': {src} · {note}  |  Destination: {meta.get('disclosure', '')}"
+        )
+
+    def _quick_setup_provider(self, provider_id: str, default_model: str, url: str) -> None:
+        idx = self._provider_combo.findData(provider_id)
+        if idx >= 0:
+            self._provider_combo.setCurrentIndex(idx)
+        self._model_combo.setCurrentText(default_model)
+        self._settings.provider = provider_id
+        self._settings.model = default_model
+        save_settings(self._settings)
+        if self._on_changed:
+            self._on_changed()
+        if url:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+            self._key_status.setText(
+                f"Switched to {provider_id}:{default_model}. Opened {url} — paste your key above, click Save Key, then Test."
+            )
+        else:
+            # Local Ollama: auto-discover installed local models in the background!
+            self._key_status.setText(
+                f"Switched to local Ollama ({default_model}). Checking http://127.0.0.1:11434 for installed models..."
+            )
+            self._refresh_models()
 
     def _save_key(self) -> None:
         pid = self._provider_combo.currentData()

@@ -84,7 +84,26 @@ class OpenAICompatibleProvider(PlannerProvider):
         return ProviderCallError("unavailable", f"HTTP {status}: {clean}")
 
     def list_models(self) -> list[str]:
-        return list(PROVIDER_CATALOG.get(self.provider_id, {}).get("suggested_models", []))
+        suggested = list(PROVIDER_CATALOG.get(self.provider_id, {}).get("suggested_models", []))
+        if self.provider_id != "ollama":
+            return suggested
+        # Query local Ollama /api/tags strictly over loopback (zero redirects, zero proxies)
+        if not is_loopback_url(self._base_url):
+            return suggested
+        root = self._base_url
+        if root.endswith("/v1"):
+            root = root[:-3]
+        try:
+            with httpx.Client(timeout=3.0, follow_redirects=False, trust_env=False) as client:
+                resp = client.get(f"{root}/api/tags")
+            if resp.status_code == 200:
+                models = [str(m.get("name", "")).strip() for m in resp.json().get("models", []) if m.get("name")]
+                if models:
+                    rest = [s for s in suggested if s not in models]
+                    return models + rest
+        except Exception:
+            pass
+        return suggested
 
     def probe_synthetic(self, model: str) -> tuple[bool, str]:
         try:

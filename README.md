@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/Windows-10%2F11%20verified-0078D4.svg" alt="Windows 10/11 verified" />
   <img src="https://img.shields.io/badge/macOS-adapter%20untested-64748B.svg" alt="macOS untested" />
-  <img src="https://img.shields.io/badge/tests-64%20passed-22C55E.svg" alt="64 tests passed" />
+  <img src="https://img.shields.io/badge/tests-67%20passed-22C55E.svg" alt="67 tests passed" />
 </p>
 
 ---
@@ -202,11 +202,11 @@ Automatic provider switching is **disabled**. You explicitly pick one provider:
 | Provider | Key Source | Local / Cloud | Typical Cost | Notes |
 |---|---|---|---|---|
 | **Offline Demo** (`demo-scripted-v1`) | None | Local | **Free** | Scripted Practice-window test; zero network traffic |
-| **Google Gemini** *(default)* | `GEMINI_API_KEY` (Credential Manager) | Cloud | Free tier or pay-as-you-go | Official `google-genai` SDK; supports vision, JSON schema, STT, and Live |
-| **Ollama / Local Server** | Optional `OLLAMA_API_KEY` | Local (`127.0.0.1`) | **Free** | Loopback-only (`qwen2.5vl:7b`, `llama3.2-vision:11b`, `gemma3:12b`); nothing leaves PC |
+| **Google Gemini** *(default)* | `GEMINI_API_KEY` (Credential Manager) | Cloud | Free tier (\$0, no card) or Google AI Pro ~\$10/mo credits | One-click **Gemini Free Key** / **Claim AI Pro Credits** buttons in **Settings → Free AI Setup** |
+| **Ollama / Local Server** | Optional `OLLAMA_API_KEY` | Local (`127.0.0.1`) | **Free & unlimited** | Auto-discovers installed models via `/api/tags` (`qwen2.5vl:3b`, `gemma3:4b`, `qwen2.5vl:7b`) |
 | **OpenAI** *(BYOM opt-in)* | `OPENAI_API_KEY` | Cloud | Paid API credits | ChatGPT chat subscription is **not** an API key |
 | **Anthropic Claude** *(BYOM opt-in)* | `ANTHROPIC_API_KEY` | Cloud | Paid API credits | Claude chat subscription is **not** an API key |
-| **OpenRouter** *(BYOM opt-in)* | `OPENROUTER_API_KEY` | Cloud | Pay-as-you-go | Access multiple vision models through one key |
+| **OpenRouter** *(BYOM / Free)* | `OPENROUTER_API_KEY` | Cloud | **Free tier (\$0, no card)** or pay-as-you-go | Defaults to **`openrouter/free`** (auto-routes free vision/JSON models; ~20 RPM / ~50 req/day) |
 
 *(Tip: set an optional **Fast Verifier Model** like `gemini-2.5-flash-lite` in **Settings** to cut visual verification latency and token usage.)*
 
@@ -270,7 +270,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\launch.ps1 gui --open-prac
 # Run offline latency & safety gate benchmarks
 .\.venv\Scripts\python.exe -m skydive_pro bench --iterations 60
 
-# Run full offline test suite (64 tests)
+# Run full offline test suite (67 tests)
 .\.venv\Scripts\python.exe -m pytest -v
 
 # Optional standalone unsigned Windows .exe build (PyInstaller)

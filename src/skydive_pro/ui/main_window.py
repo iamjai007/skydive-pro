@@ -176,6 +176,11 @@ class MainWindow(QMainWindow):
 
         hdr.addStretch()
 
+        free_btn = QPushButton("Free AI Setup")
+        free_btn.setToolTip("Set up $0 Gemini Free Tier, AI Pro credits, OpenRouter openrouter/free, or Local Ollama")
+        free_btn.clicked.connect(lambda: self._tabs.setCurrentWidget(self._settings_tab))
+        hdr.addWidget(free_btn)
+
         self._live_btn = QPushButton("Live (Off)")
         self._live_btn.setCheckable(True)
         self._live_btn.clicked.connect(self._toggle_live)
@@ -492,7 +497,9 @@ class MainWindow(QMainWindow):
 
     def _sync_status_badges(self) -> None:
         shown_model = "demo-scripted-v1" if self._settings.provider == "demo" else self._settings.model
-        self._provider_badge.setText(f"{self._settings.provider.upper()} · {shown_model}")
+        key_src = self._credentials.key_source(self._settings.provider)
+        suffix = " (no key)" if self._settings.provider not in ("demo", "ollama") and key_src == "missing" else ""
+        self._provider_badge.setText(f"{self._settings.provider.upper()} · {shown_model}{suffix}")
         self._mode_badge.setText(self._mode.value.upper())
         badge_map = {
             ExecutionMode.DRY_RUN: "ready",
