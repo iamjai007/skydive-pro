@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 
@@ -1064,12 +1065,14 @@ class MainWindow(QMainWindow):
             self._overlay.set_state(CompanionState.LISTENING, "Listening...")
             self._status_bar_lbl.setText(status_msg)
         else:
-            self._ptt_btn.setText("Hold / Click to Talk")
+            self._ptt_btn.setText("Talk")
             if status_msg == "Transcribing...":
                 self._overlay.set_state(CompanionState.THINKING, "Transcribing...")
             else:
                 self._overlay.set_state(CompanionState.ERROR, "Mic unavailable")
                 self._status_bar_lbl.setText(f"Microphone: {status_msg}")
+                logging.getLogger("skydive_pro").warning("Mic error: %s", status_msg)
+                self._feed_list.addItem(f"Mic error: {status_msg}")
 
     def _transcribe_worker(self, wav_bytes: bytes) -> None:
         try:
@@ -1112,8 +1115,18 @@ class MainWindow(QMainWindow):
             )
             self._overlay.set_state(CompanionState.IDLE, "Try again")
         else:
+            logging.getLogger("skydive_pro").warning("Voice error: %s", msg)
             self._status_bar_lbl.setText(f"Voice error: {msg}")
-            self._overlay.set_state(CompanionState.ERROR, "Voice unavailable")
+            self._feed_list.addItem(f"Voice error: {msg}")
+            self._feed_list.scrollToBottom()
+            low = (msg or "").lower()
+            if "no audio" in low:
+                pill_txt = "No audio"
+            elif "silent" in low:
+                pill_txt = "Mic too quiet"
+            else:
+                pill_txt = "Speech error"
+            self._overlay.set_state(CompanionState.ERROR, pill_txt)
 
     def _toggle_live(self) -> None:
         if self._live.is_running:

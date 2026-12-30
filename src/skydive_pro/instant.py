@@ -119,6 +119,15 @@ class InstantCommandMatcher:
             "refresh": ("ctrl+r", "Refresh"),
             "reload": ("ctrl+r", "Reload"),
             "undo": ("ctrl+z", "Undo"),
+            "minimize everything": ("win+d", "Show desktop / minimize all"),
+            "minimize all": ("win+d", "Show desktop / minimize all"),
+            "minimize all windows": ("win+d", "Show desktop / minimize all"),
+            "show desktop": ("win+d", "Show desktop"),
+            "hide all windows": ("win+d", "Show desktop / hide all windows"),
+            "restore everything": ("win+shift+m", "Restore minimized windows"),
+            "restore all": ("win+shift+m", "Restore minimized windows"),
+            "restore all windows": ("win+shift+m", "Restore minimized windows"),
+            "unminimize all": ("win+shift+m", "Restore minimized windows"),
         }
         if low in hotkey_aliases:
             chord, desc = hotkey_aliases[low]
