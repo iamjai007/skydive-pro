@@ -130,6 +130,12 @@ QPushButton[role="approve"]:hover {
     background-color: #22C55E;
 }
 
+QPushButton[role="approve"]:disabled {
+    background-color: #1D2922;
+    color: #5E7366;
+    border: 1px solid #2A3B31;
+}
+
 QPushButton[role="danger"] {
     background-color: #DC2626;
     border: none;
