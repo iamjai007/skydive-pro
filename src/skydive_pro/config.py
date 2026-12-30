@@ -214,6 +214,7 @@ class AppSettings(BaseModel):
     mic_device_index: int | None = None
     companion_enabled: bool = True
     show_tutorial_on_startup: bool = True
+    simple_ui_mode: bool = True
     require_outgoing_consent: bool = True
     app_notes_enabled: bool = True
     enable_instant_commands: bool = True

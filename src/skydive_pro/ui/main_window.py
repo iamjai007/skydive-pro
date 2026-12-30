@@ -182,9 +182,17 @@ class MainWindow(QMainWindow):
         free_btn = QPushButton("Free AI Setup")
         free_btn.setToolTip("Set up $0 Gemini Free Tier, AI Pro credits, OpenRouter openrouter/free, or Local Ollama")
         free_btn.clicked.connect(lambda: self._tabs.setCurrentWidget(self._settings_tab))
+        self._free_btn = free_btn
         hdr.addWidget(free_btn)
 
-        tut_btn = QPushButton("? Tutorial")
+        self._view_toggle_btn = QPushButton("Simple View")
+        self._view_toggle_btn.setCheckable(True)
+        self._view_toggle_btn.setChecked(not self._settings.simple_ui_mode)
+        self._view_toggle_btn.setToolTip("Switch between calm Simple View and full Pro View (all power controls)")
+        self._view_toggle_btn.clicked.connect(self._toggle_ui_complexity)
+        hdr.addWidget(self._view_toggle_btn)
+
+        tut_btn = QPushButton("? Manual")
         tut_btn.setToolTip("Open the 5-step Quick Start Tutorial explaining all windows, modes, and free AI options")
         tut_btn.clicked.connect(self._open_tutorial)
         hdr.addWidget(tut_btn)
@@ -196,10 +204,12 @@ class MainWindow(QMainWindow):
 
         quick_btn = QPushButton("Quick Ask")
         quick_btn.clicked.connect(lambda: self._palette.popup(self._mode))
+        self._quick_btn = quick_btn
         hdr.addWidget(quick_btn)
 
         practice_btn = QPushButton("Open Practice Window")
         practice_btn.clicked.connect(self._open_practice_window)
+        self._practice_btn = practice_btn
         hdr.addWidget(practice_btn)
 
         pause_btn = QPushButton("Pause")
@@ -207,7 +217,8 @@ class MainWindow(QMainWindow):
         self._pause_btn = pause_btn
         hdr.addWidget(pause_btn)
 
-        stop_btn = QPushButton("STOP (Esc×2)")
+        stop_btn = QPushButton("STOP")
+        stop_btn.setToolTip("Emergency Stop — or press Esc twice anytime")
         stop_btn.setProperty("role", "danger")
         stop_btn.clicked.connect(self._trigger_stop)
         hdr.addWidget(stop_btn)
@@ -223,9 +234,9 @@ class MainWindow(QMainWindow):
             artifacts=self._artifacts,
             on_test_stop=self._trigger_stop,
         )
-        self._tabs.addTab(self._permissions_tab, "Permissions")
+        self._tabs.addTab(self._permissions_tab, "Safety")
         self._artifacts_tab = ArtifactsTab(artifacts=self._artifacts, credentials=self._credentials)
-        self._tabs.addTab(self._artifacts_tab, "Artifacts")
+        self._tabs.addTab(self._artifacts_tab, "History")
         self._settings_tab = SettingsTab(
             settings=self._settings,
             credentials=self._credentials,
@@ -235,10 +246,11 @@ class MainWindow(QMainWindow):
         self._tabs.addTab(self._settings_tab, "Settings")
         root.addWidget(self._tabs, 1)
 
-        self._status_bar_lbl = QLabel("Ready · Starts in safe Dry-run preview mode · Press Esc twice anytime to stop")
+        self._status_bar_lbl = QLabel("Ready · Starts in Safe Preview mode · Press Esc twice anytime to stop")
         self._status_bar_lbl.setProperty("role", "muted")
         root.addWidget(self._status_bar_lbl)
         self.setCentralWidget(central)
+        self._apply_ui_complexity()
 
     def _build_workspace_tab(self) -> QWidget:
         page = QWidget()
@@ -256,19 +268,23 @@ class MainWindow(QMainWindow):
         r1 = QHBoxLayout()
         self._task_input = QLineEdit()
         self._task_input.setPlaceholderText(
-            'Ask Skydive Pro... e.g. "Click the blank practice field. Type Hello, Founder Labs exactly once. Verify and stop."'
+            'What should Skydive Pro do? e.g. "open calculator" or "Try Safe Demo"'
         )
-        self._task_input.setMinimumHeight(38)
+        self._task_input.setMinimumHeight(42)
+        self._task_input.setStyleSheet("font-size: 14px;")
         self._task_input.returnPressed.connect(self._start_run)
         r1.addWidget(self._task_input, 1)
 
-        self._ptt_btn = QPushButton("Hold / Click to Talk")
+        self._ptt_btn = QPushButton("Talk")
+        self._ptt_btn.setMinimumHeight(42)
+        self._ptt_btn.setToolTip("Speak a command (needs Gemini key or local Whisper server)")
         self._ptt_btn.clicked.connect(self._toggle_voice_ptt)
         r1.addWidget(self._ptt_btn)
 
-        self._run_btn = QPushButton("Run Task")
+        self._run_btn = QPushButton("Go")
         self._run_btn.setProperty("role", "primary")
-        self._run_btn.setMinimumHeight(38)
+        self._run_btn.setMinimumHeight(42)
+        self._run_btn.setMinimumWidth(84)
         self._run_btn.clicked.connect(self._start_run)
         r1.addWidget(self._run_btn)
         tl.addLayout(r1)
@@ -279,10 +295,10 @@ class MainWindow(QMainWindow):
         self._mode_group = QButtonGroup(self)
         self._mode_btns: dict[ExecutionMode, QPushButton] = {}
         for m, label in (
-            (ExecutionMode.DRY_RUN, "Dry-run"),
-            (ExecutionMode.GUIDE, "Guide"),
+            (ExecutionMode.DRY_RUN, "Safe Preview"),
+            (ExecutionMode.GUIDE, "Show Me"),
             (ExecutionMode.BACKGROUND, "Background"),
-            (ExecutionMode.DRIVE, "Drive"),
+            (ExecutionMode.DRIVE, "Control Mouse"),
         ):
             b = QPushButton(label)
             b.setProperty("role", "mode")
@@ -293,8 +309,8 @@ class MainWindow(QMainWindow):
             self._mode_btns[m] = b
             r2.addWidget(b)
 
-        r2.addSpacing(12)
-        r2.addWidget(QLabel("Target Window:"))
+        r2.addSpacing(10)
+        r2.addWidget(QLabel("Target:"))
         self._win_combo = QComboBox()
         r2.addWidget(self._win_combo, 1)
 
@@ -304,6 +320,7 @@ class MainWindow(QMainWindow):
 
         prev_btn = QPushButton("Preview")
         prev_btn.clicked.connect(self._preview_selected_window)
+        self._prev_btn = prev_btn
         r2.addWidget(prev_btn)
 
         self._watch_btn = QPushButton("Watch (Off)")
@@ -312,13 +329,14 @@ class MainWindow(QMainWindow):
         r2.addWidget(self._watch_btn)
         tl.addLayout(r2)
 
-        # Row 3: Quick-Start Preset Pills & Reusable Workflows (Beyond Skydive UX!)
+        # Row 3: Quick-Start Preset Pills & Reusable Workflows
         r3 = QHBoxLayout()
         r3.setSpacing(6)
-        ql = QLabel("Quick:")
+        ql = QLabel("Try:")
         ql.setProperty("role", "muted")
         r3.addWidget(ql)
-        for wf in self._workflows.list_all()[:5]:
+        self._preset_pills: list[QPushButton] = []
+        for idx_p, wf in enumerate(self._workflows.list_all()[:5]):
             pill = QPushButton(wf.name)
             pill.setStyleSheet(
                 "QPushButton { background: #131826; border: 1px solid #2A3248; border-radius: 11px; "
@@ -328,6 +346,7 @@ class MainWindow(QMainWindow):
             pill.setToolTip(wf.description)
             pill.clicked.connect(lambda _=False, w=wf: self._apply_workflow(w))
             r3.addWidget(pill)
+            self._preset_pills.append(pill)
         r3.addStretch()
         self._wf_combo = QComboBox()
         self._wf_combo.setMinimumWidth(145)
@@ -336,9 +355,11 @@ class MainWindow(QMainWindow):
         r3.addWidget(self._wf_combo)
         run_wf_btn = QPushButton("Load")
         run_wf_btn.clicked.connect(self._load_selected_workflow)
+        self._load_wf_btn = run_wf_btn
         r3.addWidget(run_wf_btn)
         save_wf_btn = QPushButton("Save Workflow")
         save_wf_btn.clicked.connect(self._save_current_as_workflow)
+        self._save_wf_btn = save_wf_btn
         r3.addWidget(save_wf_btn)
         tl.addLayout(r3)
         lay.addWidget(task_card)
@@ -353,7 +374,7 @@ class MainWindow(QMainWindow):
         ll.setSpacing(6)
 
         tools = QHBoxLayout()
-        tools.addWidget(QLabel("OUTGOING CLIENT-AREA PREVIEW"))
+        tools.addWidget(QLabel("SELECTED WINDOW PREVIEW"))
         tools.addStretch()
         self._draw_none = QPushButton("View")
         self._draw_none.clicked.connect(lambda: self._canvas.set_draw_mode("none"))
@@ -364,8 +385,9 @@ class MainWindow(QMainWindow):
         self._draw_crop = QPushButton("Crop")
         self._draw_crop.clicked.connect(lambda: self._canvas.set_draw_mode("crop"))
         tools.addWidget(self._draw_crop)
-        clr_mk = QPushButton("Reset Crop/Masks")
+        clr_mk = QPushButton("Reset")
         clr_mk.clicked.connect(self._reset_crop_masks)
+        self._reset_mk_btn = clr_mk
         tools.addWidget(clr_mk)
         ll.addLayout(tools)
 
@@ -459,6 +481,41 @@ class MainWindow(QMainWindow):
         splitter.setSizes([640, 480])
         lay.addWidget(splitter, 1)
         return page
+
+    def _toggle_ui_complexity(self) -> None:
+        is_pro = self._view_toggle_btn.isChecked()
+        self._settings.simple_ui_mode = not is_pro
+        save_settings(self._settings)
+        self._apply_ui_complexity()
+
+    def _apply_ui_complexity(self) -> None:
+        is_simple = bool(self._settings.simple_ui_mode)
+        self._view_toggle_btn.setText("Simple View" if is_simple else "Pro View")
+        self._view_toggle_btn.setChecked(not is_simple)
+        # Hide advanced power controls in Simple View so the interface stays calm & friendly
+        for w in (
+            self._free_btn,
+            self._live_btn,
+            self._quick_btn,
+            self._practice_btn,
+            self._pause_btn,
+            self._mode_badge,
+            self._prev_btn,
+            self._watch_btn,
+            self._wf_combo,
+            self._load_wf_btn,
+            self._save_wf_btn,
+            self._draw_none,
+            self._draw_mask,
+            self._draw_crop,
+            self._reset_mk_btn,
+        ):
+            w.setVisible(not is_simple)
+        # Show first 3 friendly starter chips in Simple View, all 5 in Pro View
+        for i, pill in enumerate(self._preset_pills):
+            pill.setVisible((not is_simple) or i in (0, 1, 3))
+        if is_simple:
+            self._capture_info.setText("Only the selected window is visible to Skydive Pro.")
 
     def _open_tutorial(self) -> None:
         def _try_demo() -> None:
@@ -673,11 +730,14 @@ class MainWindow(QMainWindow):
         self._canvas.set_masks(self._masks)
         self._canvas.set_crop(self._crop)
         self._canvas.set_click_marker(None, None)
-        self._capture_info.setText(
-            f"Captured {frame.geometry.client_width}×{frame.geometry.client_height}px · "
-            f"DPI {frame.geometry.dpi_scale:.2f}x · {frame.password_boxes_masked} pw box(es) masked · "
-            f"hash {frame.frame_hash[:10]} ({frame.observation_ms:.0f}ms)"
-        )
+        if self._settings.simple_ui_mode:
+            self._capture_info.setText(f"Previewing: {self._win_combo.currentText() or 'Selected window'}")
+        else:
+            self._capture_info.setText(
+                f"Captured {frame.geometry.client_width}×{frame.geometry.client_height}px · "
+                f"DPI {frame.geometry.dpi_scale:.2f}x · {frame.password_boxes_masked} pw box(es) masked · "
+                f"hash {frame.frame_hash[:10]} ({frame.observation_ms:.0f}ms)"
+            )
 
     def _select_mode(self, mode: ExecutionMode) -> None:
         if mode == ExecutionMode.DRIVE and not self._settings.allow_drive_mode:
@@ -716,8 +776,15 @@ class MainWindow(QMainWindow):
         self._win_combo.clear()
         windows = self._adapter.list_windows()
         for w in windows:
-            tag = " [ELEVATED - BLOCKED]" if w.is_elevated else (" [PRACTICE]" if w.is_practice_window else "")
-            self._win_combo.addItem(f"{w.process_name} — {w.title[:46]} ({w.client_width}×{w.client_height}){tag}", w.hwnd)
+            if w.is_practice_window:
+                label = "Practice Window (Safe Sandbox)"
+            elif w.is_elevated:
+                label = f"{w.process_name.removesuffix('.exe')} — {w.title[:36]} (Admin — protected)"
+            else:
+                clean_app = w.process_name.removesuffix(".exe").title()
+                short_t = w.title[:38]
+                label = f"{clean_app} — {short_t}" if short_t else clean_app
+            self._win_combo.addItem(label, w.hwnd)
         if prev_hwnd is not None:
             idx = self._win_combo.findData(prev_hwnd)
             if idx >= 0:

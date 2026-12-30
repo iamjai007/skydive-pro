@@ -375,6 +375,7 @@ Measured on **Windows 11 Home X64 (Build 26300, 125% DPI)** with Python `3.15.2`
 
 ## Documentation
 
+- **[USER_MANUAL.md](USER_MANUAL.md) — Complete plain-English user manual (start here!)**
 - [ARCHITECTURE.md](ARCHITECTURE.md) — module map, data flow diagram, and threat model
 - [SETUP_REPORT.md](SETUP_REPORT.md) — host discovery report, installed packages, and rollback steps
 - [PERMISSIONS.md](PERMISSIONS.md) — Windows & macOS permission and code-signing checklist
