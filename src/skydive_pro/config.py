@@ -213,6 +213,7 @@ class AppSettings(BaseModel):
     global_hotkeys_enabled: bool = True
     mic_device_index: int | None = None
     companion_enabled: bool = True
+    show_tutorial_on_startup: bool = True
     require_outgoing_consent: bool = True
     app_notes_enabled: bool = True
     enable_instant_commands: bool = True

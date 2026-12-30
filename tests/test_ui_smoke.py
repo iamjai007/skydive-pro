@@ -36,10 +36,19 @@ def test_ui_windows_and_tabs_construct(tmp_path):
 
     win = MainWindow(
         adapter=FakeDesktopAdapter(),
-        settings=AppSettings(provider="demo", companion_enabled=False),
+        settings=AppSettings(provider="demo", companion_enabled=False, show_tutorial_on_startup=False),
         credentials=CredentialStore(),
         artifacts=ArtifactStore(base_dir=tmp_path / "runs"),
         notes=AppNotesStore(path=tmp_path / "notes.json"),
     )
     assert win._tabs.count() == 4
     win.close()
+
+    from skydive_pro.ui.tutorial_dialog import TutorialDialog
+
+    dlg = TutorialDialog(show_on_startup=True)
+    assert dlg._stack.count() == 5
+    dlg._go_next()
+    assert dlg._stack.currentIndex() == 1
+    assert dlg._try_demo_btn.isHidden() is False
+    dlg.close()

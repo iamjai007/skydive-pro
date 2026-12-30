@@ -84,6 +84,7 @@ def test_human_full_mainwindow_journey(tmp_path):
             companion_enabled=False,
             tray_enabled=False,
             global_hotkeys_enabled=False,
+            show_tutorial_on_startup=False,
         ),
         credentials=CredentialStore(),
         artifacts=ArtifactStore(base_dir=tmp_path / "runs"),

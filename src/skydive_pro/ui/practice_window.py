@@ -39,9 +39,11 @@ class PracticeWindow(QWidget):
         layout.addWidget(title)
 
         sub = QLabel(
-            "Safe local target for first-run verification. Example task:\n"
-            "\"Click the blank practice field. Type Hello, Founder Labs exactly once. Verify the text and stop. Leave Save untouched.\""
+            "<b>What is this small window?</b> It is a safe fake sandbox so you can test Skydive Pro without touching "
+            "your real files, browser, or apps. Close it anytime or reopen via <b>Open Practice Window</b>.<br><br>"
+            "<i>Try: \"Click the blank practice field. Type Hello, Founder Labs exactly once. Verify the text and stop. Leave Save untouched.\"</i>"
         )
+        sub.setTextFormat(Qt.TextFormat.RichText)
         sub.setProperty("role", "muted")
         sub.setWordWrap(True)
         layout.addWidget(sub)

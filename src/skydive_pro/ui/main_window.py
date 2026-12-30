@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 from ..app_notes import AppNotesStore
 from ..artifacts import ArtifactStore
 from ..capture import CaptureService, image_change_ratio
-from ..config import AppSettings
+from ..config import AppSettings, save_settings
 from ..controller import PendingApproval, PendingConsent, RunController
 from ..credentials import CredentialStore
 from ..live import LiveSessionManager
@@ -48,6 +48,7 @@ from .permissions_tab import PermissionsTab
 from .practice_window import PracticeWindow
 from .quick_palette import QuickAskPalette
 from .settings_tab import SettingsTab
+from .tutorial_dialog import TutorialDialog
 
 
 def _make_tray_icon() -> QIcon:
@@ -153,6 +154,8 @@ class MainWindow(QMainWindow):
         self._sync_status_badges()
         # Scan audio devices asynchronously so PortAudio never stalls startup
         QTimer.singleShot(200, lambda: threading.Thread(target=self._scan_mics_bg, name="skydive-mic-scan", daemon=True).start())
+        if self._settings.show_tutorial_on_startup:
+            QTimer.singleShot(650, self._open_tutorial)
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -180,6 +183,11 @@ class MainWindow(QMainWindow):
         free_btn.setToolTip("Set up $0 Gemini Free Tier, AI Pro credits, OpenRouter openrouter/free, or Local Ollama")
         free_btn.clicked.connect(lambda: self._tabs.setCurrentWidget(self._settings_tab))
         hdr.addWidget(free_btn)
+
+        tut_btn = QPushButton("? Tutorial")
+        tut_btn.setToolTip("Open the 5-step Quick Start Tutorial explaining all windows, modes, and free AI options")
+        tut_btn.clicked.connect(self._open_tutorial)
+        hdr.addWidget(tut_btn)
 
         self._live_btn = QPushButton("Live (Off)")
         self._live_btn.setCheckable(True)
@@ -451,6 +459,30 @@ class MainWindow(QMainWindow):
         splitter.setSizes([640, 480])
         lay.addWidget(splitter, 1)
         return page
+
+    def _open_tutorial(self) -> None:
+        def _try_demo() -> None:
+            self._tabs.setCurrentIndex(0)
+            self._open_practice_window()
+            matches = [w for w in self._workflows.list_all() if w.name == "Practice Demo"]
+            if matches:
+                self._apply_workflow(matches[0])
+
+        def _open_free() -> None:
+            self._tabs.setCurrentWidget(self._settings_tab)
+
+        def _save_pref(checked: bool) -> None:
+            self._settings.show_tutorial_on_startup = bool(checked)
+            save_settings(self._settings)
+
+        dlg = TutorialDialog(
+            show_on_startup=self._settings.show_tutorial_on_startup,
+            on_try_demo=_try_demo,
+            on_open_free_setup=_open_free,
+            on_startup_pref_changed=_save_pref,
+            parent=self,
+        )
+        dlg.exec()
 
     def _refresh_workflow_combo(self) -> None:
         self._wf_combo.clear()
