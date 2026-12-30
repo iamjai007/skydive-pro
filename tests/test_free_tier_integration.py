@@ -35,14 +35,65 @@ def test_ollama_list_models_discovers_loopback_tags(monkeypatch):
 
         def get(self, url):
             assert url == "http://127.0.0.1:11434/api/tags"
-            return httpx.Response(200, json={"models": [{"name": "qwen2.5vl:3b"}, {"name": "gpt-oss:20b"}]})
+            return httpx.Response(
+                200,
+                json={"models": [{"name": "gpt-oss:20b"}, {"name": "huihui_ai/qwen3.5-abliterated:9b"}, {"name": "qwen2.5vl:3b"}]},
+            )
 
     monkeypatch.setattr(httpx, "Client", FakeClient)
     prov = OpenAICompatibleProvider("ollama", lambda _p: "", "http://127.0.0.1:11434/v1", require_loopback=True)
     models = prov.list_models()
-    assert models[0] == "qwen2.5vl:3b"
+    # Vision-capable models should automatically rank ahead of text-only models!
+    assert models[0] == "huihui_ai/qwen3.5-abliterated:9b"
+    assert models[1] == "qwen2.5vl:3b"
     assert "gpt-oss:20b" in models
     assert "gemma3:4b" in models
+
+
+def test_ollama_passes_reasoning_effort_none(monkeypatch):
+    from PIL import Image
+
+    seen = {}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            seen["timeout"] = kw.get("timeout")
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            pass
+
+        def post(self, url, headers=None, json=None):
+            seen["url"] = url
+            seen["payload"] = json
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": '{"action":"done","target":"screen","expected_change":"none","reason":"ok"}'
+                            }
+                        }
+                    ]
+                },
+            )
+
+    monkeypatch.setattr(httpx, "Client", FakeClient)
+    prov = OpenAICompatibleProvider("ollama", lambda _p: "", "http://127.0.0.1:11434/v1", require_loopback=True)
+    prop, _ms = prov.propose_next_step(
+        model="huihui_ai/qwen3.5-abliterated:9b",
+        image=Image.new("RGB", (32, 32), (10, 20, 30)),
+        task="test",
+        recent_steps=[],
+        elements=[],
+        app_notes=[],
+    )
+    assert prop.action.value == "done"
+    assert seen["payload"]["reasoning_effort"] == "none"
+    assert seen["timeout"] >= 90.0
 
 
 def test_ollama_list_models_refuses_non_loopback():

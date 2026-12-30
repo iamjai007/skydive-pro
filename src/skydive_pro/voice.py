@@ -12,9 +12,15 @@ from __future__ import annotations
 import array
 import io
 import math
+import os
+import socket
+import subprocess
+import sys
+import tempfile
 import threading
 import wave
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 import httpx
 
@@ -32,8 +38,21 @@ _MIC_CACHE: list[AudioDevice] | None = None
 _MIC_CACHE_LOCK = threading.Lock()
 
 
+def _is_usable_input_device(dev: dict, hostapi_name: str) -> bool:
+    """Filter out broken WDM-KS / loopback / Bluetooth A2DP sink pseudo-devices on Windows."""
+    if int(dev.get("max_input_channels", 0)) <= 0:
+        return False
+    low_api = (hostapi_name or "").lower()
+    if "wdm-ks" in low_api:
+        return False
+    low_name = str(dev.get("name", "")).lower()
+    if any(skip in low_name for skip in ("pc speaker", "stereo mix", "btha2dp", "sound mapper", "primary sound capture")):
+        return False
+    return True
+
+
 def list_input_devices(force_refresh: bool = False) -> list[AudioDevice]:
-    """Enumerate available microphone input devices (cached so UI never stalls)."""
+    """Enumerate clean, usable microphone input devices (cached so UI never stalls)."""
     global _MIC_CACHE
     with _MIC_CACHE_LOCK:
         if _MIC_CACHE is not None and not force_refresh:
@@ -42,10 +61,25 @@ def list_input_devices(force_refresh: bool = False) -> list[AudioDevice]:
         import sounddevice as sd  # type: ignore
 
         devices = sd.query_devices()
+        hostapis = sd.query_hostapis()
+        seen_names: set[str] = set()
         out: list[AudioDevice] = []
+        # Prefer MME first, then WASAPI, then DirectSound (most compatible on Windows)
+        api_rank = {"mme": 0, "windows wasapi": 1, "windows directsound": 2}
+        ranked: list[tuple[int, int, dict]] = []
         for idx, dev in enumerate(devices):
-            if int(dev.get("max_input_channels", 0)) > 0:
-                out.append(AudioDevice(index=idx, name=str(dev.get("name", f"Mic {idx}")), channels=int(dev["max_input_channels"])))
+            h_idx = int(dev.get("hostapi", 0))
+            h_name = str(hostapis[h_idx]["name"]) if 0 <= h_idx < len(hostapis) else ""
+            if _is_usable_input_device(dev, h_name):
+                ranked.append((api_rank.get(h_name.lower(), 3), idx, dev))
+        ranked.sort(key=lambda item: (item[0], item[1]))
+        for _rank, idx, dev in ranked:
+            nm = str(dev.get("name", f"Mic {idx}")).strip()
+            norm = nm.lower()
+            if norm in seen_names:
+                continue
+            seen_names.add(norm)
+            out.append(AudioDevice(index=idx, name=nm, channels=int(dev["max_input_channels"])))
         with _MIC_CACHE_LOCK:
             _MIC_CACHE = out
         return list(out)
@@ -94,6 +128,100 @@ def is_silent_wav(wav_bytes: bytes, rms_threshold: float = 0.004) -> tuple[bool,
         return True, 0.0
 
 
+def is_whisper_local_reachable(base_url: str, timeout: float = 0.25) -> bool:
+    """Fast loopback-only TCP reachability probe for a local Whisper server."""
+    clean_url = (base_url or "").strip().rstrip("/")
+    if not clean_url or not is_loopback_url(clean_url):
+        return False
+    try:
+        parsed = urlparse(clean_url)
+        host = (parsed.hostname or "127.0.0.1").strip()
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def choose_stt_backend(configured: str, *, has_gemini_key: bool, whisper_url: str) -> str:
+    """Resolve effective STT backend while honoring explicit user overrides.
+
+    When configured as ``"auto"``:
+      1. Gemini Cloud STT if a Gemini API key is saved
+      2. Local Whisper server if loopback endpoint is listening
+      3. Windows built-in offline SpeechRecognitionEngine (zero keys, zero servers)
+    """
+    choice = (configured or "auto").strip().lower()
+    if choice in ("cloud", "whisper-local", "windows-offline"):
+        return choice
+    if has_gemini_key:
+        return "cloud"
+    if is_whisper_local_reachable(whisper_url):
+        return "whisper-local"
+    if sys.platform == "win32":
+        return "windows-offline"
+    return "cloud"
+
+
+def transcribe_windows_offline(wav_bytes: bytes, language: str = "") -> str:
+    """Transcribe a WAV clip offline using Windows built-in System.Speech (zero API keys)."""
+    if sys.platform != "win32":
+        raise RuntimeError("Windows offline speech recognition is only available on Windows.")
+    if not wav_bytes:
+        return ""
+    tmp_path = ""
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+            tf.write(wav_bytes)
+            tmp_path = tf.name
+        env = dict(os.environ)
+        env["SKYDIVE_WAV_PATH"] = tmp_path
+        env["SKYDIVE_STT_LANG"] = (language or "").strip()
+        ps_script = (
+            "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+            "Add-Type -AssemblyName System.Speech; "
+            "$lang = $env:SKYDIVE_STT_LANG; "
+            "$rec = $null; "
+            "if ($lang) { "
+            "  $match = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() "
+            "    | Where-Object { $_.Culture.Name -like ($lang + '*') } | Select-Object -First 1; "
+            "  if ($match) { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($match) } "
+            "} "
+            "if (-not $rec) { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine } "
+            "$rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); "
+            "$rec.SetInputToWaveFile($env:SKYDIVE_WAV_PATH); "
+            "$parts = New-Object System.Collections.Generic.List[string]; "
+            "for ($i = 0; $i -lt 10; $i++) { "
+            "  try { $r = $rec.Recognize() } catch { break } "
+            "  if (-not $r -or -not $r.Text) { break } "
+            "  $parts.Add($r.Text) "
+            "} "
+            "$rec.Dispose(); "
+            "Write-Output ($parts -join ' ')"
+        )
+        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=15.0,
+            creationflags=creationflags,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip()[:200]
+            raise RuntimeError(f"Windows offline speech failed: {err or 'unknown error'}")
+        return (proc.stdout or "").strip()
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+
+
 def transcribe_whisper_local(base_url: str, wav_bytes: bytes, language: str = "") -> str:
     """Send audio strictly to a local loopback Whisper server (127.0.0.1 / ::1).
 
@@ -123,6 +251,7 @@ class PushToTalkRecorder:
 
     def __init__(self, sample_rate: int = 16000) -> None:
         self._sample_rate = sample_rate
+        self._active_sample_rate = sample_rate
         self._chunks: list[bytes] = []
         self._stream = None
         self._lock = threading.Lock()
@@ -154,21 +283,50 @@ class PushToTalkRecorder:
             if on_level:
                 on_level(rms)
 
+        # Build safe fallback candidates: requested device (16k + native SR) -> System Default (16k + native SR)
+        candidates: list[tuple[int | None, int]] = [(device_index, self._sample_rate)]
         try:
-            self._stream = sd.RawInputStream(
-                samplerate=self._sample_rate,
-                channels=1,
-                dtype="int16",
-                device=device_index,
-                callback=_callback,
-            )
-            self._stream.start()
-            self._recording = True
-            return True, "Listening..."
-        except Exception as exc:
-            self._stream = None
-            self._recording = False
-            return False, f"Could not open microphone: {exc}"
+            if device_index is not None:
+                native_sr = int(sd.query_devices(device_index).get("default_samplerate", 0) or 0)
+                if native_sr > 0 and native_sr != self._sample_rate:
+                    candidates.append((device_index, native_sr))
+        except Exception:
+            pass
+        if device_index is not None:
+            candidates.append((None, self._sample_rate))
+            try:
+                def_in = sd.default.device[0]
+                if def_in is not None and def_in >= 0:
+                    def_sr = int(sd.query_devices(def_in).get("default_samplerate", 0) or 0)
+                    if def_sr > 0 and def_sr != self._sample_rate:
+                        candidates.append((None, def_sr))
+            except Exception:
+                pass
+
+        last_err: Exception | None = None
+        for idx, sr in candidates:
+            try:
+                stream = sd.RawInputStream(
+                    samplerate=sr,
+                    channels=1,
+                    dtype="int16",
+                    device=idx,
+                    callback=_callback,
+                )
+                stream.start()
+                self._stream = stream
+                self._active_sample_rate = sr
+                self._recording = True
+                if idx != device_index and device_index is not None:
+                    return True, f"Listening (fell back to System Default mic at {sr} Hz)"
+                return True, f"Listening ({sr} Hz)..."
+            except Exception as exc:
+                last_err = exc
+                continue
+
+        self._stream = None
+        self._recording = False
+        return False, f"Could not open microphone: {last_err}"
 
     def stop(self) -> tuple[bytes, float]:
         if not self._recording:
@@ -187,5 +345,5 @@ class PushToTalkRecorder:
             self._chunks = []
         if not pcm:
             return b"", 0.0
-        wav = pcm16_to_wav_bytes(pcm, sample_rate=self._sample_rate, channels=1)
+        wav = pcm16_to_wav_bytes(pcm, sample_rate=self._active_sample_rate, channels=1)
         return wav, self.last_peak_rms

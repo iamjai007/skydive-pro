@@ -49,6 +49,33 @@ def is_loopback_url(url: str) -> bool:
         return False
 
 
+_VISION_MODEL_HINTS: tuple[str, ...] = (
+    "qwen2.5vl",
+    "qwen2.5-vl",
+    "qwen3-vl",
+    "qwen3.5",
+    "gemma3",
+    "llama3.2-vision",
+    "llava",
+    "minicpm",
+    "pixtral",
+    "moondream",
+    "vision",
+)
+
+
+def is_likely_vision_model(name: str) -> bool:
+    low = (name or "").strip().lower()
+    return any(hint in low for hint in _VISION_MODEL_HINTS)
+
+
+def rank_installed_ollama_models(models: list[str]) -> list[str]:
+    """Put vision-capable local models first while preserving relative order."""
+    vision = [m for m in models if is_likely_vision_model(m)]
+    other = [m for m in models if not is_likely_vision_model(m)]
+    return vision + other
+
+
 class OpenAICompatibleProvider(PlannerProvider):
     """Thin httpx adapter for OpenAI, OpenRouter, and local Ollama/LM Studio servers."""
 
@@ -99,8 +126,9 @@ class OpenAICompatibleProvider(PlannerProvider):
             if resp.status_code == 200:
                 models = [str(m.get("name", "")).strip() for m in resp.json().get("models", []) if m.get("name")]
                 if models:
-                    rest = [s for s in suggested if s not in models]
-                    return models + rest
+                    ordered = rank_installed_ollama_models(models)
+                    rest = [s for s in suggested if s not in ordered]
+                    return ordered + rest
         except Exception:
             pass
         return suggested
@@ -147,10 +175,16 @@ class OpenAICompatibleProvider(PlannerProvider):
                 },
             ],
         }
+        if self.provider_id == "ollama":
+            payload["reasoning_effort"] = "none"
+        timeout = 90.0 if self.provider_id == "ollama" else 45.0
         t0 = time.perf_counter()
         try:
-            with httpx.Client(timeout=45.0, follow_redirects=False, trust_env=not self._require_loopback) as client:
+            with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=not self._require_loopback) as client:
                 resp = client.post(f"{self._base_url}/chat/completions", headers=headers, json=payload)
+                if resp.status_code == 400 and "reasoning_effort" in payload and "reasoning_effort" in resp.text.lower():
+                    payload.pop("reasoning_effort", None)
+                    resp = client.post(f"{self._base_url}/chat/completions", headers=headers, json=payload)
         except httpx.HTTPError as exc:
             raise ProviderCallError("network", redact_secrets(str(exc), [key])[:200]) from exc
         inf_ms = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -193,9 +227,15 @@ class OpenAICompatibleProvider(PlannerProvider):
                 }
             ],
         }
+        if self.provider_id == "ollama":
+            payload["reasoning_effort"] = "none"
+        timeout = 90.0 if self.provider_id == "ollama" else 45.0
         try:
-            with httpx.Client(timeout=45.0, follow_redirects=False, trust_env=not self._require_loopback) as client:
+            with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=not self._require_loopback) as client:
                 resp = client.post(f"{self._base_url}/chat/completions", headers=headers, json=payload)
+                if resp.status_code == 400 and "reasoning_effort" in payload and "reasoning_effort" in resp.text.lower():
+                    payload.pop("reasoning_effort", None)
+                    resp = client.post(f"{self._base_url}/chat/completions", headers=headers, json=payload)
             if resp.status_code >= 400:
                 err = self._http_error(resp.status_code, resp.text, key)
                 return VerificationResult(verdict=VerificationVerdict.UNCERTAIN, method="visual", evidence=err.message, confidence=0.0)

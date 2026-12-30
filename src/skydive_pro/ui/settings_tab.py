@@ -53,6 +53,7 @@ class SettingsTab(QWidget):
         self._notes = notes
         self._on_changed = on_settings_changed
         self._mic_tester = PushToTalkRecorder()
+        self._auto_pick_ollama_model = False
         self._mic_level_sig.connect(lambda rms: self._mic_meter.setValue(min(100, int(rms * 300))))
         self._mics_loaded_sig.connect(self._populate_mics)
         self._bg_msg_sig.connect(
@@ -195,8 +196,10 @@ class SettingsTab(QWidget):
         vr = QHBoxLayout()
         vr.addWidget(QLabel("Speech-to-Text:"))
         self._stt_combo = QComboBox()
+        self._stt_combo.addItem("Auto (Gemini -> Local Whisper -> Windows Offline)", "auto")
         self._stt_combo.addItem("Cloud (Gemini — enables Live mode)", "cloud")
         self._stt_combo.addItem("Local Whisper server (127.0.0.1 loopback only)", "whisper-local")
+        self._stt_combo.addItem("Windows Offline Speech (no key, basic accuracy)", "windows-offline")
         sidx = self._stt_combo.findData(self._settings.stt_backend)
         if sidx >= 0:
             self._stt_combo.setCurrentIndex(sidx)
@@ -210,7 +213,7 @@ class SettingsTab(QWidget):
         mr = QHBoxLayout()
         mr.addWidget(QLabel("Microphone:"))
         self._mic_combo = QComboBox()
-        self._mic_combo.addItem("System Default", None)
+        self._mic_combo.addItem("System Default (Auto)", None)
         cached_mics = get_cached_input_devices()
         if cached_mics is not None:
             for dev in cached_mics:
@@ -380,9 +383,10 @@ class SettingsTab(QWidget):
                 f"Switched to {provider_id}:{default_model}. Opened {url} — paste your key above, click Save Key, then Test."
             )
         else:
-            # Local Ollama: auto-discover installed local models in the background!
+            # Local Ollama: auto-discover and pick best installed local vision model!
+            self._auto_pick_ollama_model = True
             self._key_status.setText(
-                f"Switched to local Ollama ({default_model}). Checking http://127.0.0.1:11434 for installed models..."
+                "Switched to local Ollama. Checking http://127.0.0.1:11434 to pick your best installed vision model..."
             )
             self._refresh_models()
 
@@ -426,8 +430,10 @@ class SettingsTab(QWidget):
 
     def _populate_mics(self, devs: list) -> None:
         cur = self._mic_combo.currentData()
+        if self._mic_combo.count() == 1 and cur is None:
+            cur = self._settings.mic_device_index
         self._mic_combo.clear()
-        self._mic_combo.addItem("System Default", None)
+        self._mic_combo.addItem("System Default (Auto)", None)
         for dev in devs:
             self._mic_combo.addItem(f"{dev.name} ({dev.channels}ch)", dev.index)
         if cur is not None:
@@ -453,6 +459,18 @@ class SettingsTab(QWidget):
         self._model_combo.clear()
         for m in models:
             self._model_combo.addItem(m)
+        if self._auto_pick_ollama_model and pid == "ollama" and models:
+            self._auto_pick_ollama_model = False
+            picked = models[0]
+            self._model_combo.setCurrentText(picked)
+            self._settings.provider = "ollama"
+            self._settings.model = picked
+            save_settings(self._settings)
+            if self._on_changed:
+                self._on_changed()
+            self._key_status.setText(f"Auto-selected local Ollama model: {picked}")
+            QMessageBox.information(self, "Local Ollama Ready", f"Auto-selected best available model:\n{picked}")
+            return
         if cur in models:
             self._model_combo.setCurrentText(cur)
         QMessageBox.information(self, "Models Listed", f"Loaded {len(models)} model option(s) for '{pid}'.")

@@ -206,7 +206,7 @@ class AppSettings(BaseModel):
     max_unchanged_frames: int = Field(default=MAX_UNCHANGED_FRAMES, ge=1, le=5)
     max_duration_seconds: float = Field(default=MAX_RUN_DURATION_SECONDS, ge=15.0, le=600.0)
     approval_ttl_seconds: float = Field(default=DEFAULT_APPROVAL_TTL_SECONDS, ge=10.0, le=300.0)
-    stt_backend: str = "cloud"  # "cloud" | "whisper-local"
+    stt_backend: str = "auto"  # "auto" | "cloud" | "whisper-local" | "windows-offline"
     whisper_local_url: str = "http://127.0.0.1:8178/v1"
     stt_language: str = ""
     speak_replies: bool = False

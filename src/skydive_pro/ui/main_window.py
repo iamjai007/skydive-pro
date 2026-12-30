@@ -38,7 +38,14 @@ from ..models import CompanionState, CropRect, ExecutionMode, MaskRect, RunRecor
 from ..platform.base import DesktopAdapter
 from ..platform.hotkeys import GlobalHotkeyMonitor
 from ..providers import build_provider
-from ..voice import PushToTalkRecorder, is_silent_wav, list_input_devices, transcribe_whisper_local
+from ..voice import (
+    PushToTalkRecorder,
+    choose_stt_backend,
+    is_silent_wav,
+    list_input_devices,
+    transcribe_whisper_local,
+    transcribe_windows_offline,
+)
 from ..workflows import WorkflowStore, WorkflowTemplate
 from .artifacts_tab import ArtifactsTab
 from .guide_overlay import GuideInkOverlay
@@ -1016,15 +1023,23 @@ class MainWindow(QMainWindow):
             if status_msg == "Transcribing...":
                 self._overlay.set_state(CompanionState.THINKING, "Transcribing...")
             else:
-                self._overlay.set_state(CompanionState.ERROR, "Mic error")
+                self._overlay.set_state(CompanionState.ERROR, "Mic unavailable")
                 self._status_bar_lbl.setText(f"Microphone: {status_msg}")
 
     def _transcribe_worker(self, wav_bytes: bytes) -> None:
         try:
-            if self._settings.stt_backend == "whisper-local":
+            has_gemini = bool(self._credentials.get_key("gemini"))
+            backend = choose_stt_backend(
+                self._settings.stt_backend,
+                has_gemini_key=has_gemini,
+                whisper_url=self._settings.whisper_local_url,
+            )
+            if backend == "whisper-local":
                 txt = transcribe_whisper_local(
                     self._settings.whisper_local_url, wav_bytes, language=self._settings.stt_language
                 )
+            elif backend == "windows-offline":
+                txt = transcribe_windows_offline(wav_bytes, language=self._settings.stt_language)
             else:
                 prov = build_provider(self._settings, self._credentials, override_provider="gemini")
                 txt = prov.transcribe_audio(
@@ -1041,9 +1056,14 @@ class MainWindow(QMainWindow):
             self._task_input.setText(msg)
             self._status_bar_lbl.setText("Transcribed voice command — review and press Run Task.")
             self._overlay.set_state(CompanionState.IDLE, "Voice ready")
+        elif kind == "ok":
+            self._status_bar_lbl.setText(
+                "No words detected — try speaking closer to the mic (or add a free Gemini key in Settings for better accuracy)."
+            )
+            self._overlay.set_state(CompanionState.IDLE, "Try again")
         else:
             self._status_bar_lbl.setText(f"Voice error: {msg}")
-            self._overlay.set_state(CompanionState.ERROR, "Voice error")
+            self._overlay.set_state(CompanionState.ERROR, "Voice unavailable")
 
     def _toggle_live(self) -> None:
         if self._live.is_running:
