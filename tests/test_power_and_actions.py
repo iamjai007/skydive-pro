@@ -127,3 +127,101 @@ def test_executor_runs_double_click_right_click_drag_press_key_open_target():
     assert "drag_screen" in kinds
     assert "hotkey" in kinds
     assert "open_target" in kinds
+
+
+def test_hands_free_auto_approves_only_ordinary_steps(tmp_path):
+    from skydive_pro.artifacts import ArtifactStore
+    from skydive_pro.config import AppSettings
+    from skydive_pro.controller import RunController
+    from skydive_pro.credentials import CredentialStore
+    from skydive_pro.providers.base import PlannerProvider
+
+    class ScriptedProvider(PlannerProvider):
+        provider_id = "demo"
+
+        def __init__(self, proposals):
+            self._items = list(proposals)
+
+        def disclosure_text(self):
+            return "local test"
+
+        def list_models(self):
+            return ["test"]
+
+        def probe_synthetic(self, model):
+            return True, "ok"
+
+        def propose_next_step(self, **_kw):
+            return self._items.pop(0), 1.0
+
+        def verify_visual_change(self, **_kw):
+            raise AssertionError("not used")
+
+    # 1) Ordinary click auto-executes with decision="auto-safe" (zero manual click!)
+    ad = FakeDesktopAdapter()
+    hwnd = ad.list_windows()[0].hwnd
+    ctrl = RunController(
+        adapter=ad,
+        settings=AppSettings(
+            provider="demo",
+            auto_approve_safe_steps=True,
+            require_outgoing_consent=False,
+            allow_drive_mode=True,
+            safety_profile="power_user",
+        ),
+        credentials=CredentialStore(),
+        artifacts=ArtifactStore(base_dir=tmp_path / "runs1"),
+    )
+    ok, _ = ctrl.start_run(
+        hwnd=hwnd,
+        task="Click box then finish",
+        mode=ExecutionMode.BACKGROUND,
+        provider_override=ScriptedProvider(
+            [
+                ActionProposal(action=ActionType.CLICK, target="Practice field", x=0.5, y=0.3, expected_change="Focus", reason="Ordinary click"),
+                ActionProposal(action=ActionType.DONE, target="Done", expected_change="Complete", reason="All set"),
+            ]
+        ),
+    )
+    assert ok is True
+    rec = ctrl.wait_until_done(timeout=5.0)
+    assert rec is not None
+    assert rec.steps[0].approval_decision == "auto-safe"
+
+    # 2) High-risk deletion step MUST STILL pause for explicit human approval even with Hands-Free ON!
+    approval_prompts = []
+
+    def _on_evt(et, payload):
+        if et == "approval_required":
+            approval_prompts.append(payload)
+            ctrl2.resolve_approval("rejected")
+
+    ad2 = FakeDesktopAdapter()
+    ctrl2 = RunController(
+        adapter=ad2,
+        settings=AppSettings(
+            provider="demo",
+            auto_approve_safe_steps=True,
+            require_outgoing_consent=False,
+            allow_drive_mode=True,
+            safety_profile="power_user",
+        ),
+        credentials=CredentialStore(),
+        artifacts=ArtifactStore(base_dir=tmp_path / "runs2"),
+        on_event=_on_evt,
+    )
+    ok2, _ = ctrl2.start_run(
+        hwnd=ad2.list_windows()[0].hwnd,
+        task="Delete old repo",
+        mode=ExecutionMode.BACKGROUND,
+        provider_override=ScriptedProvider(
+            [
+                ActionProposal(action=ActionType.CLICK, target="Delete repository", x=0.5, y=0.8, expected_change="Deleted", reason="Remove repo"),
+            ]
+        ),
+    )
+    assert ok2 is True
+    rec2 = ctrl2.wait_until_done(timeout=5.0)
+    assert len(approval_prompts) == 1
+    assert approval_prompts[0].requires_explicit_ack is True
+    assert rec2 is not None and rec2.steps[0].approval_decision == "rejected"

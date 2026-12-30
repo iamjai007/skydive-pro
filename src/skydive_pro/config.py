@@ -219,6 +219,8 @@ class AppSettings(BaseModel):
     require_outgoing_consent: bool = True
     app_notes_enabled: bool = True
     enable_instant_commands: bool = True
+    auto_approve_safe_steps: bool = False  # Hands-free: auto-runs ordinary steps (high-risk/sensitive ALWAYS ask)
+    auto_run_voice: bool = False  # Immediately run transcribed voice commands without clicking Go
     pointer_takeover_px: int = Field(default=28, ge=10, le=200)
     assistive_pointer_mode: bool = False
     live_model: str = DEFAULT_LIVE_MODEL

@@ -105,7 +105,13 @@ class MainWindow(QMainWindow):
         self._pending_approval_base_html = ""
         self._crop = CropRect()
         self._masks: list[MaskRect] = []
-        self._mode = ExecutionMode.DRY_RUN
+        try:
+            init_mode = ExecutionMode(self._settings.default_mode)
+        except Exception:
+            init_mode = ExecutionMode.DRY_RUN
+        if init_mode == ExecutionMode.DRIVE and not self._settings.allow_drive_mode:
+            init_mode = ExecutionMode.BACKGROUND
+        self._mode = init_mode
         self._practice_win: PracticeWindow | None = None
         self._ptt = PushToTalkRecorder()
         self._live = LiveSessionManager(settings, credentials)
@@ -284,7 +290,7 @@ class MainWindow(QMainWindow):
 
         self._ptt_btn = QPushButton("Talk")
         self._ptt_btn.setMinimumHeight(42)
-        self._ptt_btn.setToolTip("Speak a command (needs Gemini key or local Whisper server)")
+        self._ptt_btn.setToolTip("Speak a command (auto-uses Gemini key, local Whisper, or Windows Offline Speech)")
         self._ptt_btn.clicked.connect(self._toggle_voice_ptt)
         r1.addWidget(self._ptt_btn)
 
@@ -310,7 +316,7 @@ class MainWindow(QMainWindow):
             b = QPushButton(label)
             b.setProperty("role", "mode")
             b.setCheckable(True)
-            b.setChecked(m == ExecutionMode.DRY_RUN)
+            b.setChecked(m == self._mode)
             b.clicked.connect(lambda _=False, mode=m: self._select_mode(mode))
             self._mode_group.addButton(b)
             self._mode_btns[m] = b
@@ -355,6 +361,16 @@ class MainWindow(QMainWindow):
             r3.addWidget(pill)
             self._preset_pills.append(pill)
         r3.addStretch()
+        self._hands_free_btn = QPushButton("")
+        self._hands_free_btn.setCheckable(True)
+        self._hands_free_btn.setChecked(self._settings.auto_approve_safe_steps)
+        self._hands_free_btn.setToolTip(
+            "Hands-Free auto-runs safe everyday steps without asking each time. "
+            "Sensitive actions (delete, send, pay, passwords, shortcuts) ALWAYS ask."
+        )
+        self._hands_free_btn.clicked.connect(self._toggle_hands_free)
+        self._sync_hands_free_button()
+        r3.addWidget(self._hands_free_btn)
         self._wf_combo = QComboBox()
         self._wf_combo.setMinimumWidth(145)
         self._wf_combo.setToolTip("Saved reusable workflows")
@@ -614,8 +630,32 @@ class MainWindow(QMainWindow):
         self._mode_badge.setProperty("badge", badge_map.get(self._mode, "info"))
         self._mode_badge.style().polish(self._mode_badge)
 
+    def _toggle_hands_free(self) -> None:
+        self._settings.auto_approve_safe_steps = bool(self._hands_free_btn.isChecked())
+        save_settings(self._settings)
+        self._sync_hands_free_button()
+        state_txt = (
+            "ON (safe steps run automatically; high-risk still asks)"
+            if self._settings.auto_approve_safe_steps
+            else "OFF (manual approval on every step)"
+        )
+        self._status_bar_lbl.setText(f"Hands-Free: {state_txt}")
+
+    def _sync_hands_free_button(self) -> None:
+        on = bool(self._settings.auto_approve_safe_steps)
+        self._hands_free_btn.setChecked(on)
+        self._hands_free_btn.setText("Hands-Free: On" if on else "Hands-Free: Off")
+        color = "#22C55E" if on else "#94A3B8"
+        border = "#1F6E43" if on else "#2A3248"
+        self._hands_free_btn.setStyleSheet(
+            f"QPushButton {{ background: #131826; border: 1px solid {border}; border-radius: 11px; "
+            f"padding: 3px 10px; font-size: 11px; font-weight: 600; color: {color}; }}"
+            "QPushButton:hover { border-color: #F95B34; color: #FFFFFF; }"
+        )
+
     def _on_settings_changed(self) -> None:
         self._sync_status_badges()
+        self._sync_hands_free_button()
         self._permissions_tab.refresh()
         self._hotkeys.configure(self._settings.ptt_hotkey, self._settings.palette_hotkey)
         if self._settings.global_hotkeys_enabled:
@@ -831,6 +871,11 @@ class MainWindow(QMainWindow):
 
     def _start_run(self) -> None:
         hwnd = self._win_combo.currentData()
+        if not hwnd:
+            self._refresh_windows()
+            if self._win_combo.count() > 0:
+                self._win_combo.setCurrentIndex(0)
+                hwnd = self._win_combo.currentData()
         if not hwnd:
             QMessageBox.information(self, "Target Window", "Open Practice Window or select a target window first.")
             return
@@ -1054,8 +1099,13 @@ class MainWindow(QMainWindow):
     def _handle_voice_result(self, kind: str, msg: str) -> None:
         if kind == "ok" and msg:
             self._task_input.setText(msg)
-            self._status_bar_lbl.setText("Transcribed voice command — review and press Run Task.")
-            self._overlay.set_state(CompanionState.IDLE, "Voice ready")
+            if self._settings.auto_run_voice:
+                self._status_bar_lbl.setText(f"Voice heard: \"{msg}\" — running automatically...")
+                self._overlay.set_state(CompanionState.WORKING, "Running voice task...")
+                self._start_run()
+            else:
+                self._status_bar_lbl.setText("Transcribed voice command — review and press Go.")
+                self._overlay.set_state(CompanionState.IDLE, "Voice ready")
         elif kind == "ok":
             self._status_bar_lbl.setText(
                 "No words detected — try speaking closer to the mic (or add a free Gemini key in Settings for better accuracy)."

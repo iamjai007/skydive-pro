@@ -367,7 +367,16 @@ class StepRecord(BaseModel):
     target_label: str
     expected_change: str
     reason: str
-    approval_decision: Literal["approved", "rejected", "cancelled", "dry-run", "guide-only", "blocked", "auto-instant"]
+    approval_decision: Literal[
+        "approved",
+        "rejected",
+        "cancelled",
+        "dry-run",
+        "guide-only",
+        "blocked",
+        "auto-instant",
+        "auto-safe",
+    ]
     policy_category: str = "ordinary"
     verification: VerificationResult | None = None
     clocks: ClockMetrics = Field(default_factory=ClockMetrics)

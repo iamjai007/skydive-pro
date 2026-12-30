@@ -234,6 +234,10 @@ class SettingsTab(QWidget):
         self._speak_chk.setChecked(self._settings.speak_replies)
         l2.addWidget(self._speak_chk)
 
+        self._auto_voice_chk = QCheckBox("Auto-run voice commands right after speaking (skip clicking Go)")
+        self._auto_voice_chk.setChecked(self._settings.auto_run_voice)
+        l2.addWidget(self._auto_voice_chk)
+
         hk_row = QHBoxLayout()
         hk_row.addWidget(QLabel("Push-to-Talk Hotkey:"))
         self._ptt_hk = QLineEdit(self._settings.ptt_hotkey)
@@ -289,6 +293,12 @@ class SettingsTab(QWidget):
         self._instant_chk = QCheckBox("Enable <1ms instant commands (zero AI calls for scroll/zoom/open/quoted text)")
         self._instant_chk.setChecked(self._settings.enable_instant_commands)
         l3.addWidget(self._instant_chk)
+
+        self._hands_free_chk = QCheckBox(
+            "Hands-Free: auto-approve safe everyday steps (sensitive, sending, deleting, paying, passwords & shortcuts still ask)"
+        )
+        self._hands_free_chk.setChecked(self._settings.auto_approve_safe_steps)
+        l3.addWidget(self._hands_free_chk)
 
         self._assistive_chk = QCheckBox("Assistive pointer tolerance (prevents drift from cancelling Drive mode)")
         self._assistive_chk.setChecked(self._settings.assistive_pointer_mode)
@@ -516,6 +526,7 @@ class SettingsTab(QWidget):
         self._settings.whisper_local_url = self._whisper_url.text().strip() or "http://127.0.0.1:8178/v1"
         self._settings.mic_device_index = self._mic_combo.currentData()
         self._settings.speak_replies = self._speak_chk.isChecked()
+        self._settings.auto_run_voice = self._auto_voice_chk.isChecked()
         self._settings.ptt_hotkey = self._ptt_hk.text().strip() or "Ctrl+Shift+Space"
         self._settings.palette_hotkey = self._pal_hk.text().strip() or "Ctrl+Alt+K"
         self._settings.global_hotkeys_enabled = self._global_hk_chk.isChecked()
@@ -525,6 +536,7 @@ class SettingsTab(QWidget):
         self._settings.save_images_opt_in = self._save_imgs.isChecked()
         self._settings.hide_password_managers = self._hide_pms.isChecked()
         self._settings.enable_instant_commands = self._instant_chk.isChecked()
+        self._settings.auto_approve_safe_steps = self._hands_free_chk.isChecked()
         self._settings.assistive_pointer_mode = self._assistive_chk.isChecked()
         self._settings.retention_days = self._retention_spin.value()
         self._settings.max_steps = self._max_steps_spin.value()

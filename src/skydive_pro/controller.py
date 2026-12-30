@@ -606,8 +606,16 @@ class RunController:
                     proposal=proposal,
                     ttl_seconds=self.settings.approval_ttl_seconds,
                 )
+                auto_safe = (
+                    self.settings.auto_approve_safe_steps
+                    and not pol.requires_explicit_ack
+                    and pol.category == "ordinary"
+                )
                 if auto_approve:
                     approval_decision = "approved"
+                elif auto_safe:
+                    approval_decision = "auto-safe"
+                    self._emit("status", f"Hands-Free: auto-approved safe step {step_idx} ({proposal.target})")
                 else:
                     pa = PendingApproval(
                         run_id=run.run_id,
@@ -631,7 +639,7 @@ class RunController:
                         self._pending_approval = None
                     approval_decision = pa.decision
 
-                if self._is_cancelled(my_gen) or approval_decision != "approved":
+                if self._is_cancelled(my_gen) or approval_decision not in ("approved", "auto-safe"):
                     before_rel, _ = self.artifacts.store_step_images(
                         run.run_id, step_idx, frame.outgoing_image, None, self.settings.save_images_opt_in
                     )
@@ -743,7 +751,7 @@ class RunController:
                     target_label=proposal.target,
                     expected_change=safe_expected,
                     reason=safe_reason,
-                    approval_decision="approved",
+                    approval_decision=approval_decision,
                     policy_category=pol.category,
                     verification=ver,
                     clocks=clocks,

@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/python-3.11%2B-3776AB.svg" alt="Python 3.11+" />
   <img src="https://img.shields.io/badge/Windows-10%2F11%20verified-0078D4.svg" alt="Windows 10/11 verified" />
   <img src="https://img.shields.io/badge/macOS-adapter%20untested-64748B.svg" alt="macOS untested" />
-  <img src="https://img.shields.io/badge/tests-72%20passed-22C55E.svg" alt="72 tests passed" />
+  <img src="https://img.shields.io/badge/tests-73%20passed-22C55E.svg" alt="73 tests passed" />
 </p>
 
 ---
