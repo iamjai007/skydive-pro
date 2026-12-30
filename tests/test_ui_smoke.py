@@ -32,6 +32,19 @@ def test_ui_windows_and_tabs_construct(tmp_path):
     ov = CompanionOverlay()
     ov.set_state(CompanionState.THINKING, "Testing")
     ov.fly_near(100, 100, "Practice field")
+    # Simulate dragging the pill with the left mouse button
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    start_pos = ov.pos()
+    press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(20, 20), QPointF(start_pos.x() + 20, start_pos.y() + 20), Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    move = QMouseEvent(QMouseEvent.Type.MouseMove, QPointF(140, 90), QPointF(start_pos.x() + 140, start_pos.y() + 90), Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    rel = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, QPointF(140, 90), QPointF(start_pos.x() + 140, start_pos.y() + 90), Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+    ov.mousePressEvent(press)
+    ov.mouseMoveEvent(move)
+    ov.mouseReleaseEvent(rel)
+    assert ov.pos() != start_pos
+    assert ov._user_moved is True
     ov.close()
 
     win = MainWindow(

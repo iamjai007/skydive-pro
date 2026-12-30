@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from ..models import CompanionState
 
@@ -27,6 +27,8 @@ class CompanionOverlay(QWidget):
         self._on_stop = on_stop_clicked
         self._state = CompanionState.IDLE
         self._pulse = 0
+        self._drag_offset: QPoint | None = None
+        self._user_moved = False
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
@@ -34,6 +36,8 @@ class CompanionOverlay(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFixedHeight(40)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip("Drag anywhere to move · Click Stop (or press Esc twice) to halt")
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(34, 6, 10, 6)
@@ -41,9 +45,12 @@ class CompanionOverlay(QWidget):
 
         self._label = QLabel("Idle · Esc×2 Stop")
         self._label.setStyleSheet("color: #F4F7FC; font-weight: 600; font-size: 12px; background: transparent;")
+        # Let drags initiated on the label text pass straight through to the pill widget
+        self._label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         layout.addWidget(self._label)
 
         self._stop_btn = QPushButton("Stop")
+        self._stop_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._stop_btn.setFixedHeight(24)
         self._stop_btn.setStyleSheet(
             "QPushButton { background: #DC2626; color: white; border: none; border-radius: 6px; padding: 0 10px; font-size: 11px; font-weight: 700; }"
@@ -78,8 +85,44 @@ class CompanionOverlay(QWidget):
             self._label.setText(f"Target: {label[:28]}")
             self.adjustSize()
             self.setFixedHeight(40)
-        self.move(QPoint(max(8, screen_x + 14), max(8, screen_y + 14)))
+        # Keep user's chosen spot if they dragged the pill manually
+        if not self._user_moved:
+            self.move(self._clamp_to_screen(QPoint(max(8, screen_x + 14), max(8, screen_y + 14))))
         self.update()
+
+    def _clamp_to_screen(self, pos: QPoint) -> QPoint:
+        screen = QApplication.primaryScreen()
+        if screen is None:
+            return pos
+        geo = screen.virtualGeometry()
+        x = max(geo.left(), min(geo.right() - self.width(), pos.x()))
+        y = max(geo.top(), min(geo.bottom() - self.height(), pos.y()))
+        return QPoint(x, y)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_offset is not None and (event.buttons() & Qt.MouseButton.LeftButton):
+            target = event.globalPosition().toPoint() - self._drag_offset
+            self.move(self._clamp_to_screen(target))
+            self._user_moved = True
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._drag_offset is not None:
+            self._drag_offset = None
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
