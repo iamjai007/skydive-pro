@@ -36,6 +36,7 @@ class StepVerifier:
         provider: PlannerProvider,
         model: str,
         allow_visual_cloud: bool = True,
+        has_fast_verifier: bool = False,
     ) -> VerificationResult:
         if proposal.action in (ActionType.DONE, ActionType.ASK_USER, ActionType.WAIT):
             return VerificationResult(
@@ -80,6 +81,16 @@ class StepVerifier:
                 method="simulated",
                 evidence=f"Screen changed visibly (diff={ratio:.4f}) during Demo verification.",
                 confidence=0.95,
+            )
+
+        # 3b. For local Ollama without a separate fast verifier model, rely on fast pixel delta
+        # (avoids doubling latency with a second ~30-50s local CPU/iGPU vision inference per step).
+        if provider.provider_id == "ollama" and not has_fast_verifier:
+            return VerificationResult(
+                verdict=VerificationVerdict.PASSED,
+                method="deterministic",
+                evidence=f"Screen changed visibly (diff={ratio:.4f}) after action (fast local verify).",
+                confidence=0.85,
             )
 
         # 4. Ask provider to compare redacted before/after crops if consented

@@ -739,6 +739,7 @@ class RunController:
                     provider=provider,
                     model=verify_model,
                     allow_visual_cloud=not self._is_cancelled(my_gen),
+                    has_fast_verifier=bool(self.settings.verifier_model.strip()),
                 )
                 clocks.feedback_ms = round((time.perf_counter() - t_fb) * 1000.0, 2)
 

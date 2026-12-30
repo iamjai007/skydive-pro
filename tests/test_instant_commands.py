@@ -33,6 +33,10 @@ def test_hotkeys_quoted_text_and_open():
     assert tq is not None and tq.proposal is not None
     assert tq.proposal.text == "Hello, Founder Labs"
 
+    tq2 = m.match("type exact 'Hello Skydive Pro!'")
+    assert tq2 is not None and tq2.proposal is not None
+    assert tq2.proposal.text == "Hello Skydive Pro!"
+
     op = m.match("open github.com/trending.")
     assert op is not None and op.target == "https://github.com/trending"
 

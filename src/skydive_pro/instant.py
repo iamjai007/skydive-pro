@@ -25,7 +25,7 @@ class InstantCommand:
 
 
 _DOMAIN_RE = re.compile(r"^[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)+(?:/\S*)?$", re.IGNORECASE)
-_QUOTED_TYPE_RE = re.compile(r'^(?:type|enter|write)(?:\s+exactly)?\s+["\'](.+?)["\']$', re.IGNORECASE)
+_QUOTED_TYPE_RE = re.compile(r'^(?:type|enter|write)(?:\s+exact(?:ly)?)?\s+["\'](.+?)["\']$', re.IGNORECASE)
 _PLAIN_TYPE_RE = re.compile(r"^(?:type|enter|write)\s+(.+)$", re.IGNORECASE)
 _SCROLL_RE = re.compile(r"^scroll\s+(up|down)(?:\s+(?:by\s+)?(\d+|a\s+bit|a\s+little))?$", re.IGNORECASE)
 _PRESS_RE = re.compile(r"^press\s+([a-z0-9+\- ]+)$", re.IGNORECASE)
