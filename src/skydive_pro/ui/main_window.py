@@ -150,6 +150,10 @@ class MainWindow(QMainWindow):
         self._approval_timer.setInterval(500)
         self._approval_timer.timeout.connect(self._tick_approval_countdown)
 
+        self._ptt_auto_timer = QTimer(self)
+        self._ptt_auto_timer.setInterval(200)
+        self._ptt_auto_timer.timeout.connect(self._check_ptt_auto_stop)
+
         self._hotkeys = GlobalHotkeyMonitor()
         self._hotkeys.configure(self._settings.ptt_hotkey, self._settings.palette_hotkey)
         self._hotkey_sig.connect(self._on_global_hotkey)
@@ -1059,12 +1063,22 @@ class MainWindow(QMainWindow):
 
             threading.Thread(target=_start_work, name="skydive-ptt-start", daemon=True).start()
 
+    def _check_ptt_auto_stop(self) -> None:
+        if not self._ptt.is_recording:
+            self._ptt_auto_timer.stop()
+            return
+        if self._ptt.should_auto_stop(silence_seconds=1.4, max_seconds=10.0):
+            self._ptt_auto_timer.stop()
+            self._toggle_voice_ptt()
+
     def _on_ptt_state(self, is_recording: bool, status_msg: str) -> None:
         if is_recording:
-            self._ptt_btn.setText("Stop Recording")
+            self._ptt_btn.setText("Stop")
             self._overlay.set_state(CompanionState.LISTENING, "Listening...")
-            self._status_bar_lbl.setText(status_msg)
+            self._status_bar_lbl.setText(f"{status_msg} (stops automatically after you finish)")
+            self._ptt_auto_timer.start()
         else:
+            self._ptt_auto_timer.stop()
             self._ptt_btn.setText("Talk")
             if status_msg == "Transcribing...":
                 self._overlay.set_state(CompanionState.THINKING, "Transcribing...")
@@ -1159,6 +1173,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Live Mode", smsg)
 
     def closeEvent(self, event) -> None:
+        self._ptt_auto_timer.stop()
         self._approval_timer.stop()
         self._watch_timer.stop()
         self._hotkeys.stop()

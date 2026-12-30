@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import wave
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -188,7 +189,18 @@ def transcribe_windows_offline(wav_bytes: bytes, language: str = "") -> str:
             "  if ($match) { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine($match) } "
             "} "
             "if (-not $rec) { $rec = New-Object System.Speech.Recognition.SpeechRecognitionEngine } "
-            "$rec.LoadGrammar((New-Object System.Speech.Recognition.DictationGrammar)); "
+            "$choices = New-Object System.Speech.Recognition.Choices @( "
+            "  'minimize everything','minimize all','minimize all windows','minimize all tabs','minimize all tabs that you see', "
+            "  'hide all windows','hide everything','show desktop','restore all windows','restore everything','unminimize all', "
+            "  'open notepad','open calculator','open paint','open chrome','open edge','open explorer','open settings', "
+            "  'open downloads','open documents','open desktop', "
+            "  'scroll down','scroll up','again','a little more','next tab','previous tab','new tab', "
+            "  'zoom in','zoom out','refresh','reload','undo','press enter' "
+            "); "
+            "$gb = New-Object System.Speech.Recognition.GrammarBuilder($choices); "
+            "$cg = New-Object System.Speech.Recognition.Grammar($gb); $cg.Weight = 1.0; $cg.Priority = 10; "
+            "$dg = New-Object System.Speech.Recognition.DictationGrammar; $dg.Weight = 0.5; "
+            "$rec.LoadGrammar($cg); $rec.LoadGrammar($dg); "
             "$rec.SetInputToWaveFile($env:SKYDIVE_WAV_PATH); "
             "$parts = New-Object System.Collections.Generic.List[string]; "
             "for ($i = 0; $i -lt 10; $i++) { "
@@ -257,10 +269,26 @@ class PushToTalkRecorder:
         self._lock = threading.Lock()
         self._recording = False
         self.last_peak_rms: float = 0.0
+        self._started_at: float = 0.0
+        self._last_speech_at: float = 0.0
+        self._heard_speech: bool = False
+        self._noise_floor: float = 0.0
 
     @property
     def is_recording(self) -> bool:
         return self._recording
+
+    def should_auto_stop(self, *, silence_seconds: float = 1.4, max_seconds: float = 10.0) -> bool:
+        """Adaptive end-of-speech check so click-to-talk stops automatically after speaking."""
+        if not self._recording or self._started_at <= 0.0:
+            return False
+        now = time.monotonic()
+        elapsed = now - self._started_at
+        if elapsed >= max_seconds:
+            return True
+        if self._heard_speech and (now - self._last_speech_at) >= silence_seconds:
+            return True
+        return False
 
     def start(self, device_index: int | None = None, on_level=None) -> tuple[bool, str]:
         if self._recording:
@@ -272,6 +300,10 @@ class PushToTalkRecorder:
 
         self._chunks = []
         self.last_peak_rms = 0.0
+        self._started_at = time.monotonic()
+        self._last_speech_at = self._started_at
+        self._heard_speech = False
+        self._noise_floor = 0.0
 
         def _callback(indata, _frames, _time_info, _status) -> None:
             raw = bytes(indata)
@@ -280,6 +312,14 @@ class PushToTalkRecorder:
             rms = compute_pcm16_rms(raw)
             if rms > self.last_peak_rms:
                 self.last_peak_rms = rms
+            now = time.monotonic()
+            if (now - self._started_at) < 0.35:
+                self._noise_floor = rms if self._noise_floor == 0.0 else min(self._noise_floor, rms)
+            else:
+                speech_thr = max(0.02, self._noise_floor * 2.2)
+                if rms >= speech_thr:
+                    self._heard_speech = True
+                    self._last_speech_at = now
             if on_level:
                 on_level(rms)
 

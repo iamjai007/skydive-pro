@@ -30,6 +30,15 @@ _PLAIN_TYPE_RE = re.compile(r"^(?:type|enter|write)\s+(.+)$", re.IGNORECASE)
 _SCROLL_RE = re.compile(r"^scroll\s+(up|down)(?:\s+(?:by\s+)?(\d+|a\s+bit|a\s+little))?$", re.IGNORECASE)
 _PRESS_RE = re.compile(r"^press\s+([a-z0-9+\- ]+)$", re.IGNORECASE)
 _OPEN_RE = re.compile(r"^open\s+(?:the\s+)?(.+?)(?:\s+folder)?\.?$", re.IGNORECASE)
+_MINIMIZE_ALL_RE = re.compile(
+    r"^(?:please\s+)?(?:minimize|hide)\s+(?:all|every|everything)(?:\s+(?:the\s+)?(?:windows?|tabs?|apps?|screens?))?(?:\s+(?:that\s+)?you\s+see|\s+open|\s+now)?$",
+    re.IGNORECASE,
+)
+_SHOW_DESKTOP_RE = re.compile(r"^(?:please\s+)?(?:show|go\s+to)\s+(?:the\s+)?desktop$", re.IGNORECASE)
+_RESTORE_ALL_RE = re.compile(
+    r"^(?:please\s+)?(?:restore|unminimize|bring\s+back)\s+(?:all|every|everything)(?:\s+(?:the\s+)?(?:windows?|tabs?|apps?))?$",
+    re.IGNORECASE,
+)
 
 
 class InstantCommandMatcher:
@@ -132,6 +141,12 @@ class InstantCommandMatcher:
         if low in hotkey_aliases:
             chord, desc = hotkey_aliases[low]
             return InstantCommand(kind="hotkey", label=desc, chord=chord)
+
+        if _MINIMIZE_ALL_RE.match(low) or _SHOW_DESKTOP_RE.match(low):
+            return InstantCommand(kind="hotkey", label="Show desktop / minimize all", chord="win+d")
+
+        if _RESTORE_ALL_RE.match(low):
+            return InstantCommand(kind="hotkey", label="Restore minimized windows", chord="win+shift+m")
 
         # Explicit press chord (blocked categories still checked by policy!)
         m = _PRESS_RE.match(low)

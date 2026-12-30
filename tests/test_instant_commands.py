@@ -23,8 +23,11 @@ def test_hotkeys_quoted_text_and_open():
     assert m.match("zoom in").chord == "ctrl+="
     assert m.match("press control+t").chord == "ctrl+t"
     assert m.match("minimize everything").chord == "win+d"
+    assert m.match("minimize all tabs that you see").chord == "win+d"
+    assert m.match("please hide all windows").chord == "win+d"
     assert m.match("show desktop").chord == "win+d"
     assert m.match("restore all windows").chord == "win+shift+m"
+    assert m.match("restore all the windows").chord == "win+shift+m"
 
     tq = m.match("type exactly 'Hello, Founder Labs'")
     assert tq is not None and tq.proposal is not None
